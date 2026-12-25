@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchRecommendations } from "./api.js";
+import { fetchGenres, fetchRecommendations } from "./api.js";
 import Controls from "./components/Controls.jsx";
 import MovieCard from "./components/MovieCard.jsx";
 import SearchBar from "./components/SearchBar.jsx";
@@ -8,7 +8,15 @@ export default function App() {
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [model, setModel] = useState("hybrid");
   const [weight, setWeight] = useState(0.3);
+  const [genres, setGenres] = useState([]);
+  const [selectedGenres, setSelectedGenres] = useState([]);
   const [results, setResults] = useState([]);
+
+  useEffect(() => {
+    fetchGenres()
+      .then(setGenres)
+      .catch(() => setGenres([]));
+  }, []);
 
   useEffect(() => {
     if (!selectedMovie) {
@@ -19,12 +27,18 @@ export default function App() {
       movieId: selectedMovie.movieId,
       model,
       weight,
-      genres: [],
+      genres: selectedGenres,
       limit: 10,
     })
       .then((data) => setResults(data.results || []))
       .catch(() => setResults([]));
-  }, [selectedMovie, model, weight]);
+  }, [selectedMovie, model, weight, selectedGenres]);
+
+  function toggleGenre(genre) {
+    setSelectedGenres((prev) =>
+      prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -43,6 +57,10 @@ export default function App() {
           onModelChange={setModel}
           weight={weight}
           onWeightChange={setWeight}
+          genres={genres}
+          selectedGenres={selectedGenres}
+          onToggleGenre={toggleGenre}
+          onClearGenres={() => setSelectedGenres([])}
         />
       </section>
       {results.length > 0 && (
