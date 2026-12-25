@@ -1,4 +1,9 @@
+import { useState } from "react";
+import SearchBar from "./components/SearchBar.jsx";
+
 export default function App() {
+  const [selectedMovie, setSelectedMovie] = useState(null);
+
   return (
     <div className="app-shell">
       <header className="hero">
@@ -10,7 +15,13 @@ export default function App() {
         </p>
       </header>
       <section className="panel">
-        <p className="subtle">Search and recommendation controls coming next.</p>
+        <SearchBar selectedMovie={selectedMovie} onSelect={setSelectedMovie} />
+        {selectedMovie && (
+          <p className="subtle" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+            Selected: <strong>{selectedMovie.clean_title}</strong>
+            {selectedMovie.year ? ` (${selectedMovie.year})` : ""}
+          </p>
+        )}
       </section>
     </div>
   );
