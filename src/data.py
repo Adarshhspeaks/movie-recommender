@@ -56,3 +56,34 @@ def split_genres(genres: str) -> list[str]:
     if genres.strip() == "(no genres listed)":
         return []
     return [g.strip() for g in genres.split("|") if g.strip()]
+
+
+def merge_tags(movies: pd.DataFrame, tags: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate cleaned tags per movie and merge them onto movies."""
+    cleaned = clean_tags(tags)
+    grouped = (
+        cleaned.groupby("movieId")["tag"]
+        .apply(lambda s: " ".join(sorted(set(s))))
+        .reset_index()
+        .rename(columns={"tag": "tags"})
+    )
+    merged = movies.merge(grouped, on="movieId", how="left")
+    merged["tags"] = merged["tags"].fillna("")
+    return merged
+
+
+def prepare_movies(
+    movies: pd.DataFrame | None = None,
+    tags: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Load and enrich movies with year, clean title, genre list, and tags."""
+    if movies is None:
+        movies = load_movies()
+    if tags is None:
+        tags = load_tags()
+    df = movies.copy()
+    df["year"] = df["title"].apply(extract_release_year).astype("Int64")
+    df["clean_title"] = df["title"].apply(clean_title)
+    df["genres_list"] = df["genres"].apply(split_genres)
+    df = merge_tags(df, tags)
+    return df.reset_index(drop=True)
