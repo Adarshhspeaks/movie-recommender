@@ -9,6 +9,12 @@ A full-stack movie recommendation system built on the **MovieLens `ml-latest-sma
 
 > Note: Render Free tier spins down when idle, so the very first request may take ~30–50 seconds to wake up.
 
+## Preview
+
+![Quiet Frame Hero](reports/figures/app_hero.jpg)
+![Featured Films & Search](reports/figures/app_featured.jpg)
+![Recommendations Grid](reports/figures/app_recommendations.jpg)
+
 ## Architecture
 
 - **`src/`** — Data loading & cleaning, EDA plots, TF-IDF content model, sparse cosine item-KNN collaborative model, hybrid scoring, held-out evaluation, TMDB poster lookup, and first-run bootstrap (`ensure_data_and_models()`).
