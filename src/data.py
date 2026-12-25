@@ -36,3 +36,14 @@ def extract_release_year(title: str) -> int | None:
     """Extract a 4-digit release year from the end of a MovieLens title."""
     match = YEAR_PATTERN.search(str(title))
     return int(match.group(1)) if match else None
+
+
+def clean_title(title: str) -> str:
+    """Remove trailing release year and normalize MovieLens article formatting."""
+    text = YEAR_PATTERN.sub("", str(title)).strip()
+    for article in ("The", "A", "An"):
+        suffix = f", {article}"
+        if text.endswith(suffix):
+            text = f"{article} {text[: -len(suffix)].strip()}"
+            break
+    return text
