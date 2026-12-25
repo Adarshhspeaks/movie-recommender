@@ -6,6 +6,18 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
+class MovieNotFoundError(ValueError):
+    """Raised when a requested movie title cannot be found."""
+
+    def __init__(self, title: str, suggestions: list[str] | None = None):
+        self.title = title
+        self.suggestions = suggestions or []
+        msg = f"Movie not found: {title!r}"
+        if self.suggestions:
+            msg += f". Did you mean: {', '.join(self.suggestions)}?"
+        super().__init__(msg)
+
+
 def build_text_features(movies: pd.DataFrame) -> pd.Series:
     """Combine movie genres and tags into a single lowercase text feature."""
     genres_text = movies["genres_list"].apply(
@@ -82,10 +94,13 @@ def recommend_similar(
     title_index: dict[str, list[int]] | None = None,
     year: int | None = None,
     movie_id: int | None = None,
+    raise_on_missing: bool = True,
 ) -> pd.DataFrame:
     """Return top-N movies most similar to the given title by cosine similarity."""
     idx = lookup_movie(title, movies, title_index=title_index, year=year, movie_id=movie_id)
     if idx is None:
+        if raise_on_missing:
+            raise MovieNotFoundError(title, suggestions=search_titles(title, movies, n=3))
         return movies.iloc[0:0].assign(score=pd.Series(dtype=float))
     scores = similarity_matrix[idx].copy()
     scores[idx] = -1.0
