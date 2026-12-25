@@ -108,3 +108,28 @@ def get_popular_movies(
         ["rating_count", "mean_rating"], ascending=[False, False]
     )
     return merged.head(top_n).reset_index(drop=True)
+
+
+def compute_weighted_ratings(
+    ratings: pd.DataFrame,
+    movies: pd.DataFrame,
+    min_votes: float | None = None,
+    quantile: float = 0.8,
+    top_n: int | None = None,
+) -> pd.DataFrame:
+    """Rank movies using IMDb Bayesian weighted rating."""
+    stats = (
+        ratings.groupby("movieId")["rating"]
+        .agg(rating_count="count", mean_rating="mean")
+        .reset_index()
+    )
+    global_mean = float(ratings["rating"].mean())
+    m = float(stats["rating_count"].quantile(quantile)) if min_votes is None else float(min_votes)
+    v = stats["rating_count"]
+    r = stats["mean_rating"]
+    stats["weighted_rating"] = (v / (v + m)) * r + (m / (v + m)) * global_mean
+    merged = movies.merge(stats, on="movieId", how="inner")
+    merged = merged.sort_values("weighted_rating", ascending=False).reset_index(drop=True)
+    if top_n is not None:
+        return merged.head(top_n).reset_index(drop=True)
+    return merged
