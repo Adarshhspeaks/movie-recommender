@@ -69,6 +69,26 @@ def list_genres(request: Request) -> dict[str, list[str]]:
     return {"genres": request.app.state.genres}
 
 
+@app.get("/featured")
+def list_featured(
+    request: Request,
+    limit: int = Query(12, ge=1, le=24),
+) -> dict:
+    """Return top-rated popular films from the collaborative weighted rating ranking."""
+    collab_model: dict = request.app.state.collab_model
+    tmdb_links: dict[int, int] = request.app.state.tmdb_links
+    poster_cache: PosterCache = request.app.state.poster_cache
+    tmdb_api_key: str | None = request.app.state.tmdb_api_key
+
+    top = collab_model["weighted_ratings"].head(limit).copy()
+    top["score"] = top["weighted_rating"]
+    results = [
+        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
+        for row in top.itertuples(index=False)
+    ]
+    return {"results": results}
+
+
 @app.get("/movies")
 def search_movies(
     request: Request,

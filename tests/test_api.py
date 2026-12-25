@@ -26,6 +26,14 @@ def test_genres_endpoint(client):
     assert "Sci-Fi" in genres
 
 
+def test_featured_endpoint(client):
+    res = client.get("/featured", params={"limit": 6})
+    assert res.status_code == 200
+    results = res.json()["results"]
+    assert len(results) == 6
+    assert results[0]["clean_title"] == "The Shawshank Redemption"
+
+
 def test_search_movies_matrix_variants(client):
     for query in ("matrix", "The Matrix"):
         res = client.get("/movies", params={"q": query, "limit": 5})
