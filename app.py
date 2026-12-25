@@ -4,6 +4,7 @@ import streamlit as st
 from src.collaborative import load_collaborative_model, recommend_similar_movies
 from src.content import load_content_model, recommend_similar
 from src.hybrid import recommend_hybrid
+from src.tmdb import fetch_poster_url, load_tmdb_links
 
 st.set_page_config(
     page_title="Movie Recommender",
@@ -25,7 +26,21 @@ def build_movie_options(movies: pd.DataFrame) -> dict[str, int]:
     return options
 
 
-def render_results(recs: pd.DataFrame, columns: int = 5) -> None:
+def get_tmdb_api_key() -> str | None:
+    """Safely read TMDB_API_KEY from Streamlit secrets without exposing it."""
+    try:
+        key = st.secrets["TMDB_API_KEY"]
+        return str(key).strip() if key else None
+    except Exception:
+        return None
+
+
+def render_results(
+    recs: pd.DataFrame,
+    tmdb_links: dict[int, int] | None = None,
+    tmdb_api_key: str | None = None,
+    columns: int = 5,
+) -> None:
     """Display recommended movies in a clean multi-column card grid."""
     if recs.empty:
         st.info("No matching recommendations found.")
@@ -36,6 +51,10 @@ def render_results(recs: pd.DataFrame, columns: int = 5) -> None:
         chunk = rows.iloc[start : start + columns]
         for col, row in zip(cols, chunk.itertuples(index=False)):
             with col:
+                if tmdb_links and tmdb_api_key:
+                    poster_url = fetch_poster_url(tmdb_links.get(int(row.movieId)), tmdb_api_key)
+                    if poster_url:
+                        st.image(poster_url, use_container_width=True)
                 year = f" ({int(row.year)})" if pd.notna(row.year) else ""
                 st.markdown(f"**{row.clean_title}{year}**")
                 genres = ", ".join(row.genres_list[:3]) if row.genres_list else "Unknown"
@@ -53,6 +72,8 @@ def main():
     content_model = load_content_model()
     collab_model = load_collaborative_model()
     movies = content_model["movies"]
+    tmdb_links = load_tmdb_links()
+    tmdb_api_key = get_tmdb_api_key()
 
     with st.sidebar:
         st.header("Settings")
@@ -110,7 +131,7 @@ def main():
                 movie_id=movie_id,
             )
         st.subheader(f"Recommendations for {selected_label}")
-        render_results(recs)
+        render_results(recs, tmdb_links=tmdb_links, tmdb_api_key=tmdb_api_key)
 
 
 if __name__ == "__main__":
