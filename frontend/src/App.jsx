@@ -1,178 +1,141 @@
-import { useCallback, useEffect, useState } from "react";
-import { fetchGenres, fetchRecommendations } from "./api.js";
-import Controls from "./components/Controls.jsx";
-import MovieCard from "./components/MovieCard.jsx";
+import { useState } from "react";
+import { MotionConfig, motion } from "framer-motion";
 import SearchBar from "./components/SearchBar.jsx";
+
+const FEATURED_PICKS = [
+  "The Matrix",
+  "Pulp Fiction",
+  "Toy Story",
+  "The Godfather",
+];
 
 export default function App() {
   const [selectedMovie, setSelectedMovie] = useState(null);
-  const [model, setModel] = useState("hybrid");
-  const [weight, setWeight] = useState(0.3);
-  const [genres, setGenres] = useState([]);
-  const [selectedGenres, setSelectedGenres] = useState([]);
-  const [results, setResults] = useState([]);
-  const [fallbackUsed, setFallbackUsed] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    fetchGenres()
-      .then(setGenres)
-      .catch(() => setGenres([]));
-  }, []);
-
-  const loadRecommendations = useCallback(async () => {
-    if (!selectedMovie) {
-      setResults([]);
-      setError(null);
-      setFallbackUsed(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchRecommendations({
-        movieId: selectedMovie.movieId,
-        model,
-        weight,
-        genres: selectedGenres,
-        limit: 10,
-      });
-      setResults(data.results || []);
-      setFallbackUsed(Boolean(data.fallback));
-    } catch (err) {
-      setResults([]);
-      setFallbackUsed(false);
-      setError(err.message || "Something went wrong while fetching recommendations.");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedMovie, model, weight, selectedGenres]);
-
-  useEffect(() => {
-    loadRecommendations();
-  }, [loadRecommendations]);
-
-  function toggleGenre(genre) {
-    setSelectedGenres((prev) =>
-      prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
-    );
-  }
+  const [querySeed, setQuerySeed] = useState("");
 
   return (
-    <div className="app-shell">
-      <header className="hero">
-        <span className="eyebrow">MovieLens · TF-IDF · Item-KNN</span>
-        <h1>Movie Recommender</h1>
-        <p>
-          Pick a movie you love and explore similar picks powered by content-based,
-          collaborative, and hybrid recommendation models.
-        </p>
-      </header>
+    <MotionConfig reducedMotion="user">
+      <div className="app-shell">
+        <header className="masthead">
+          <button
+            type="button"
+            className="wordmark"
+            onClick={() => {
+              setSelectedMovie(null);
+              setQuerySeed("");
+            }}
+          >
+            Kinoma
+          </button>
+          <span className="masthead-meta">Catalogue · 9,742 Films</span>
+        </header>
 
-      <section className="panel">
-        <SearchBar selectedMovie={selectedMovie} onSelect={setSelectedMovie} />
-        <Controls
-          model={model}
-          onModelChange={setModel}
-          weight={weight}
-          onWeightChange={setWeight}
-          genres={genres}
-          selectedGenres={selectedGenres}
-          onToggleGenre={toggleGenre}
-          onClearGenres={() => setSelectedGenres([])}
-        />
-      </section>
+        <main className="editorial-hero">
+          <motion.p
+            className="hero-kicker"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: "easeOut" }}
+          >
+            A curated film recommender
+          </motion.p>
 
-      <main className="results-area">
-        {!selectedMovie && !loading && (
-          <div className="state-box">
-            <h2>Start by searching for a movie</h2>
-            <p className="subtle">
-              Type a title like &ldquo;The Matrix&rdquo;, &ldquo;Toy Story&rdquo;, or
-              &ldquo;Inception&rdquo; to discover similar recommendations.
-            </p>
-          </div>
-        )}
+          <motion.h1
+            className="hero-title"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.06, ease: "easeOut" }}
+          >
+            Find the next film
+            <br />
+            worth <em>staying up</em> for.
+          </motion.h1>
 
-        {error && (
-          <div className="state-box error-box" role="alert">
-            <h2>Could not load recommendations</h2>
-            <p className="subtle">{error}</p>
-            <button type="button" className="retry-btn" onClick={loadRecommendations}>
-              Try again
-            </button>
-          </div>
-        )}
+          <motion.p
+            className="hero-subtitle"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.14, ease: "easeOut" }}
+          >
+            Start with one film you love. We match themes, tags, and viewer taste
+            from the MovieLens archive.
+          </motion.p>
 
-        {selectedMovie && loading && (
-          <section>
-            <div className="section-heading">
-              <h2>Finding picks like {selectedMovie.clean_title}...</h2>
-            </div>
-            <div className="movie-grid">
-              {Array.from({ length: 10 }).map((_, idx) => (
-                <div key={idx} className="skeleton-card" aria-hidden="true">
-                  <div className="skeleton-poster shimmer" />
-                  <div className="skeleton-line shimmer" />
-                  <div className="skeleton-line short shimmer" />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.22, ease: "easeOut" }}
+          >
+            <SearchBar
+              initialQuery={querySeed}
+              onSelect={(movie) => {
+                setSelectedMovie(movie);
+                if (!movie) setQuerySeed("");
+              }}
+            />
+          </motion.div>
 
-        {selectedMovie && !loading && !error && results.length === 0 && (
-          <div className="state-box">
-            <h2>No matching movies found</h2>
-            <p className="subtle">
-              Try removing a genre filter or switching to a different recommendation model.
-            </p>
-            {selectedGenres.length > 0 && (
+          <motion.div
+            className="hero-picks"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.5, delay: 0.34 }}
+          >
+            <span>Try:</span>
+            {FEATURED_PICKS.map((title) => (
+              <button
+                key={title}
+                type="button"
+                className="pick-link"
+                onClick={() => setQuerySeed(title)}
+              >
+                {title}
+              </button>
+            ))}
+          </motion.div>
+
+          {selectedMovie && (
+            <motion.div
+              className="selection-preview"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <div>
+                <p className="selection-preview-title">
+                  {selectedMovie.clean_title}
+                  {selectedMovie.year ? ` (${selectedMovie.year})` : ""}
+                </p>
+                <p className="selection-preview-meta">
+                  {(selectedMovie.genres || []).join(" · ")} — Selected film screen &amp;
+                  editorial recommendations grid coming right after your feedback.
+                </p>
+              </div>
               <button
                 type="button"
-                className="retry-btn"
-                onClick={() => setSelectedGenres([])}
+                className="text-action"
+                onClick={() => {
+                  setSelectedMovie(null);
+                  setQuerySeed("");
+                }}
               >
-                Clear genre filters
+                Clear
               </button>
-            )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </main>
 
-        {selectedMovie && !loading && !error && results.length > 0 && (
-          <section>
-            <div className="section-heading">
-              <h2>
-                Recommended for {selectedMovie.clean_title}
-                {selectedMovie.year ? ` (${selectedMovie.year})` : ""}
-              </h2>
-              <span className="subtle">{results.length} results</span>
-            </div>
-            {fallbackUsed && (
-              <p className="notice-bar">
-                Not enough rating history for collaborative neighbors on this movie — showing
-                top-rated popular picks instead.
-              </p>
-            )}
-            <div className="movie-grid">
-              {results.map((movie) => (
-                <MovieCard key={movie.movieId} movie={movie} />
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
-
-      <footer className="app-footer">
-        <p>
-          Movie posters powered by{" "}
-          <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
-            TMDB
-          </a>
-          . This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </p>
-      </footer>
-    </div>
+        <footer className="app-footer">
+          <p>Built on MovieLens ml-latest-small · Content, Collaborative &amp; Hybrid</p>
+          <p>
+            Posters by{" "}
+            <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+              TMDB
+            </a>
+            . Not endorsed or certified by TMDB.
+          </p>
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }
