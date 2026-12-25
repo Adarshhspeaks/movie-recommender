@@ -47,3 +47,12 @@ def clean_title(title: str) -> str:
             text = f"{article} {text[: -len(suffix)].strip()}"
             break
     return text
+
+
+def split_genres(genres: str) -> list[str]:
+    """Split pipe-separated MovieLens genres into a clean list."""
+    if not isinstance(genres, str) or not genres.strip():
+        return []
+    if genres.strip() == "(no genres listed)":
+        return []
+    return [g.strip() for g in genres.split("|") if g.strip()]
