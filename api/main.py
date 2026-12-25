@@ -119,11 +119,41 @@ def search_movies(
     return {"query": query, "results": results}
 
 
+def _build_reason(target_row, rec_row, model: str, used_fallback: bool = False) -> str:
+    """Build a short, honest explanation grounded in real model data."""
+    if used_fallback:
+        return "Highly rated across MovieLens"
+    target_genres = set(target_row["genres_list"])
+    rec_genres = [g for g in rec_row.genres_list if g in target_genres]
+    target_tags = set(str(target_row["tags"]).split()) if "tags" in target_row else set()
+    rec_tags = [t for t in str(getattr(rec_row, "tags", "")).split() if t in target_tags]
+
+    if model == "collaborative":
+        return "Similar rating patterns"
+    if model == "content":
+        if rec_tags:
+            return f"Shared tags: {', '.join(rec_tags[:2])}"
+        if rec_genres:
+            return f"Shares genres: {', '.join(rec_genres[:2])}"
+        return "Similar theme & metadata"
+    # Hybrid
+    collab_score = float(getattr(rec_row, "collab_score", 0.0) or 0.0)
+    content_score = float(getattr(rec_row, "content_score", 0.0) or 0.0)
+    if collab_score > 0 and content_score > 0 and rec_genres:
+        return f"Rating match · {', '.join(rec_genres[:2])}"
+    if collab_score > content_score:
+        return "Similar rating patterns"
+    if rec_genres:
+        return f"Shares genres: {', '.join(rec_genres[:2])}"
+    return "Similar tags & ratings"
+
+
 def _serialize_movie(
     row,
     tmdb_links: dict[int, int],
     poster_cache: PosterCache | None = None,
     tmdb_api_key: str | None = None,
+    reason: str | None = None,
 ) -> dict:
     mid = int(row.movieId)
     tmdb_id = tmdb_links.get(mid)
@@ -133,7 +163,7 @@ def _serialize_movie(
         if poster_cache and tmdb_api_key
         else {"poster_url": None, "backdrop_url": None}
     )
-    return {
+    payload = {
         "movieId": mid,
         "title": row.title,
         "clean_title": row.clean_title,
@@ -144,6 +174,9 @@ def _serialize_movie(
         "backdrop_url": images["backdrop_url"],
         "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
     }
+    if reason is not None:
+        payload["reason"] = reason
+    return payload
 
 
 @app.get("/recommendations")
@@ -252,6 +285,7 @@ def get_recommendations(
                 tmdb_links,
                 request.app.state.poster_cache,
                 request.app.state.tmdb_api_key,
+                reason=_build_reason(target_row, r, model, used_fallback=used_fallback),
             )
             for r in recs.itertuples(index=False)
         ],

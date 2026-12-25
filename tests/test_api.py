@@ -55,6 +55,7 @@ def test_recommendations_all_models_and_genre_filter(client):
         assert payload["movie"]["movieId"] == 2571
         assert len(payload["results"]) == 5
         assert 2571 not in [m["movieId"] for m in payload["results"]]
+        assert all(m.get("reason") for m in payload["results"])
 
     filtered = client.get(
         "/recommendations",
