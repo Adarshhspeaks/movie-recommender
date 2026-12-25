@@ -26,3 +26,14 @@ def train_test_split_ratings(
     train = ratings.loc[train_indices].reset_index(drop=True)
     test = ratings.loc[test_indices].reset_index(drop=True)
     return train, test
+
+
+def precision_at_k(recommended: list[int], relevant: set[int], k: int = 10) -> float:
+    """Compute Precision@K for a single ranked recommendation list."""
+    if k <= 0:
+        return 0.0
+    top_k = recommended[:k]
+    if not top_k:
+        return 0.0
+    hits = sum(1 for item in top_k if item in relevant)
+    return hits / k
