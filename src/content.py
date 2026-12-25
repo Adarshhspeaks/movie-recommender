@@ -1,3 +1,5 @@
+import difflib
+
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -94,3 +96,44 @@ def recommend_similar(
     results = movies.iloc[top_indices].copy()
     results["score"] = scores[top_indices].astype(float)
     return results.reset_index(drop=True)
+
+
+def search_titles(
+    query: str,
+    movies: pd.DataFrame,
+    n: int = 5,
+    cutoff: float = 0.6,
+) -> list[str]:
+    """Return closest movie title suggestions using exact, substring, and fuzzy matching."""
+    q = str(query).strip().lower()
+    if not q:
+        return []
+    col = "clean_title" if "clean_title" in movies.columns else "title"
+    seen: dict[str, str] = {}
+    for val in movies[col].dropna().astype(str):
+        key = val.strip().lower()
+        seen.setdefault(key, val.strip())
+
+    results: list[str] = []
+    if q in seen:
+        results.append(seen[q])
+
+    substring_hits = sorted(
+        (key for key in seen if q in key and seen[key] not in results),
+        key=lambda k: (len(k), k),
+    )
+    for key in substring_hits:
+        if len(results) >= n:
+            break
+        results.append(seen[key])
+
+    if len(results) < n:
+        fuzzy_hits = difflib.get_close_matches(q, list(seen.keys()), n=n, cutoff=cutoff)
+        for key in fuzzy_hits:
+            title = seen[key]
+            if title not in results:
+                results.append(title)
+            if len(results) >= n:
+                break
+
+    return results[:n]
