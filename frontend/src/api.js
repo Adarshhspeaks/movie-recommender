@@ -19,6 +19,16 @@ export async function fetchGenres() {
   return data.genres || [];
 }
 
+export async function fetchFeatured(limit = 12) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const res = await fetch(`${API_BASE}/featured?${params}`);
+  if (!res.ok) {
+    throw new Error("Could not load featured films.");
+  }
+  const data = await res.json();
+  return data.results || [];
+}
+
 export async function fetchRecommendations({ movieId, model, weight, genres, limit = 10 }) {
   const params = new URLSearchParams({
     movie_id: String(movieId),
