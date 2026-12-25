@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from src.data import prepare_movies
+from src.content import load_content_model, recommend_similar
 
 st.set_page_config(
     page_title="Movie Recommender",
@@ -23,13 +23,33 @@ def build_movie_options(movies: pd.DataFrame) -> dict[str, int]:
     return options
 
 
+def render_results(recs: pd.DataFrame, columns: int = 5) -> None:
+    """Display recommended movies in a clean multi-column card grid."""
+    if recs.empty:
+        st.info("No matching recommendations found.")
+        return
+    rows = recs.reset_index(drop=True)
+    for start in range(0, len(rows), columns):
+        cols = st.columns(columns)
+        chunk = rows.iloc[start : start + columns]
+        for col, row in zip(cols, chunk.itertuples(index=False)):
+            with col:
+                year = f" ({int(row.year)})" if pd.notna(row.year) else ""
+                st.markdown(f"**{row.clean_title}{year}**")
+                genres = ", ".join(row.genres_list[:3]) if row.genres_list else "Unknown"
+                st.caption(genres)
+                if hasattr(row, "score") and pd.notna(row.score):
+                    st.caption(f"Score: `{row.score:.3f}`")
+
+
 def main():
     st.title("Movie Recommender")
     st.write(
         "Discover similar movies using content-based, collaborative, and hybrid "
         "recommendations built on the MovieLens dataset."
     )
-    movies = prepare_movies()
+    content_model = load_content_model()
+    movies = content_model["movies"]
     options = build_movie_options(movies)
     selected_label = st.selectbox(
         "Choose a movie you like",
@@ -38,7 +58,18 @@ def main():
         placeholder="Search for a movie title...",
     )
     if selected_label:
-        st.caption(f"Selected: {selected_label} (movieId: {options[selected_label]})")
+        movie_id = options[selected_label]
+        selected_title = movies.loc[movies["movieId"] == movie_id, "clean_title"].iloc[0]
+        recs = recommend_similar(
+            selected_title,
+            movies,
+            content_model["similarity_matrix"],
+            top_n=10,
+            title_index=content_model["title_index"],
+            movie_id=movie_id,
+        )
+        st.subheader(f"Recommendations for {selected_label}")
+        render_results(recs)
 
 
 if __name__ == "__main__":
