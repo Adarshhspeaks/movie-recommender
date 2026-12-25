@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_matrix, diags
 
 
 def build_user_item_matrix(ratings: pd.DataFrame) -> pd.DataFrame:
@@ -33,3 +33,41 @@ def to_sparse_matrix(user_item: pd.DataFrame) -> tuple[csr_matrix, list[int], li
     movie_ids = [int(mid) for mid in user_item.columns.tolist()]
     user_ids = [int(uid) for uid in user_item.index.tolist()]
     return item_user, movie_ids, user_ids
+
+
+def fit_item_knn(item_user: csr_matrix, n_neighbors: int = 20) -> dict:
+    """Fit an exact cosine item-based KNN index on a sparse item-by-user matrix.
+
+    Uses L2-normalized CSR matrix products (equivalent to brute-force cosine
+    NearestNeighbors) so it stays fast and avoids blocked sklearn C extensions
+    on restricted Windows environments.
+    """
+    row_norms = np.sqrt(np.asarray(item_user.multiply(item_user).sum(axis=1)).ravel())
+    inv_norms = np.divide(
+        1.0,
+        row_norms,
+        out=np.zeros_like(row_norms, dtype=np.float32),
+        where=row_norms > 0,
+    )
+    item_norm = diags(inv_norms) @ item_user
+    return {
+        "item_norm": item_norm.tocsr(),
+        "n_neighbors": n_neighbors,
+    }
+
+
+def query_item_knn(
+    knn: dict,
+    item_idx: int,
+    n_neighbors: int | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return top-k neighbor indices and cosine similarities (excluding item_idx)."""
+    item_norm: csr_matrix = knn["item_norm"]
+    k = n_neighbors if n_neighbors is not None else knn["n_neighbors"]
+    k = max(0, min(k, item_norm.shape[0] - 1))
+    if k == 0:
+        return np.array([], dtype=int), np.array([], dtype=np.float32)
+    sims = (item_norm @ item_norm[item_idx].T).toarray().ravel().astype(np.float32)
+    sims[item_idx] = -1.0
+    top_indices = np.argsort(sims)[::-1][:k]
+    return top_indices, sims[top_indices]
