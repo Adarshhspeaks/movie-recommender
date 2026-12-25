@@ -1,0 +1,94 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
+from api.posters import PosterCache
+from api.settings import get_tmdb_api_key
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def test_health_endpoint(client):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+def test_genres_endpoint(client):
+    res = client.get("/genres")
+    assert res.status_code == 200
+    genres = res.json()["genres"]
+    assert "Action" in genres
+    assert "Sci-Fi" in genres
+
+
+def test_search_movies_matrix_variants(client):
+    for query in ("matrix", "The Matrix"):
+        res = client.get("/movies", params={"q": query, "limit": 5})
+        assert res.status_code == 200
+        results = res.json()["results"]
+        assert len(results) >= 1
+        assert results[0]["clean_title"] == "The Matrix"
+        assert results[0]["tmdbId"] == 603
+
+
+def test_recommendations_all_models_and_genre_filter(client):
+    for model in ("hybrid", "content", "collaborative"):
+        res = client.get(
+            "/recommendations",
+            params={"movie_id": 2571, "model": model, "weight": 0.3, "limit": 5},
+        )
+        assert res.status_code == 200
+        payload = res.json()
+        assert payload["movie"]["movieId"] == 2571
+        assert len(payload["results"]) == 5
+        assert 2571 not in [m["movieId"] for m in payload["results"]]
+
+    filtered = client.get(
+        "/recommendations",
+        params={"movie_id": 2571, "model": "hybrid", "genres": "Sci-Fi", "limit": 5},
+    )
+    assert filtered.status_code == 200
+    for item in filtered.json()["results"]:
+        assert "Sci-Fi" in item["genres"]
+
+
+def test_recommendations_error_states(client):
+    missing = client.get("/recommendations")
+    assert missing.status_code == 400
+
+    bad_model = client.get("/recommendations", params={"movie_id": 2571, "model": "unknown"})
+    assert bad_model.status_code == 400
+
+    not_found = client.get("/recommendations", params={"title": "The Matrx"})
+    assert not_found.status_code == 404
+    assert "The Matrix" in not_found.json()["detail"]["suggestions"]
+
+
+def test_poster_cache_deduplicates_calls(monkeypatch):
+    calls = []
+
+    def fake_fetch(tmdb_id, api_key):
+        calls.append(tmdb_id)
+        return f"https://image.tmdb.org/t/p/w342/{tmdb_id}.jpg"
+
+    monkeypatch.setattr("api.posters.fetch_poster_url", fake_fetch)
+    cache = PosterCache(ttl_seconds=60)
+    first = cache.get_poster_url(603, "test-key")
+    second = cache.get_poster_url(603, "test-key")
+    assert first == second == "https://image.tmdb.org/t/p/w342/603.jpg"
+    assert len(calls) == 1
+
+
+def test_get_tmdb_api_key_prefers_env(monkeypatch, tmp_path):
+    secrets = tmp_path / "secrets.toml"
+    secrets.write_text('TMDB_API_KEY = "from-file"\n', encoding="utf-8")
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    assert get_tmdb_api_key(secrets_path=secrets) == "from-file"
+
+    monkeypatch.setenv("TMDB_API_KEY", "from-env")
+    assert get_tmdb_api_key(secrets_path=secrets) == "from-env"
