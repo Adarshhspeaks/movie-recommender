@@ -22,7 +22,7 @@ from src.tmdb import load_tmdb_links
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_data_and_models()
-    content_model = load_content_model()
+    content_model = load_content_model(with_similarity=False)
     collab_model = load_collaborative_model()
     movies = content_model["movies"]
 
@@ -186,10 +186,11 @@ def get_recommendations(
         recs = recommend_similar(
             resolved_title,
             movies,
-            content_model["similarity_matrix"],
+            content_model.get("similarity_matrix"),
             top_n=fetch_n,
             title_index=content_model["title_index"],
             movie_id=resolved_id,
+            tfidf_matrix=content_model.get("tfidf_matrix"),
         )
     elif model == "collaborative":
         recs = recommend_similar_movies(

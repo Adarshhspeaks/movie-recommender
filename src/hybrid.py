@@ -62,11 +62,12 @@ def recommend_hybrid(
     content_recs = recommend_similar(
         title,
         content_model["movies"],
-        content_model["similarity_matrix"],
+        content_model.get("similarity_matrix"),
         top_n=n_candidates,
         title_index=content_model["title_index"],
         year=year,
         movie_id=movie_id,
+        tfidf_matrix=content_model.get("tfidf_matrix"),
     )
     idx = lookup_movie(
         title,

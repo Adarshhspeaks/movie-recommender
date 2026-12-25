@@ -43,6 +43,11 @@ def compute_similarity_matrix(tfidf_matrix) -> np.ndarray:
     return cosine_similarity(tfidf_matrix).astype(np.float32)
 
 
+def compute_row_similarity(tfidf_matrix, idx: int) -> np.ndarray:
+    """Compute cosine similarity for a single movie row (low memory)."""
+    return cosine_similarity(tfidf_matrix[idx], tfidf_matrix).ravel().astype(np.float32)
+
+
 def build_title_index(movies: pd.DataFrame) -> dict[str, list[int]]:
     """Map normalized movie titles to all matching row indices (handles duplicates)."""
     index: dict[str, list[int]] = {}
@@ -93,12 +98,13 @@ def lookup_movie(
 def recommend_similar(
     title: str,
     movies: pd.DataFrame,
-    similarity_matrix: np.ndarray,
+    similarity_matrix: np.ndarray | None = None,
     top_n: int = 10,
     title_index: dict[str, list[int]] | None = None,
     year: int | None = None,
     movie_id: int | None = None,
     raise_on_missing: bool = True,
+    tfidf_matrix=None,
 ) -> pd.DataFrame:
     """Return top-N movies most similar to the given title by cosine similarity."""
     idx = lookup_movie(title, movies, title_index=title_index, year=year, movie_id=movie_id)
@@ -106,7 +112,12 @@ def recommend_similar(
         if raise_on_missing:
             raise MovieNotFoundError(title, suggestions=search_titles(title, movies, n=3))
         return movies.iloc[0:0].assign(score=pd.Series(dtype=float))
-    scores = similarity_matrix[idx].copy()
+    if similarity_matrix is not None:
+        scores = similarity_matrix[idx].copy()
+    elif tfidf_matrix is not None:
+        scores = compute_row_similarity(tfidf_matrix, idx)
+    else:
+        raise ValueError("Provide either similarity_matrix or tfidf_matrix.")
     scores[idx] = -1.0
     input_movie_id = movies.iloc[idx]["movieId"]
     dup_mask = (movies["movieId"] == input_movie_id).to_numpy()
