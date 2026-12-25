@@ -1,6 +1,10 @@
+import re
+
 import pandas as pd
 
 from src.config import RAW_DIR
+
+YEAR_PATTERN = re.compile(r"\((\d{4})\)\s*$")
 
 
 def load_movies(path=RAW_DIR / "movies.csv"):
@@ -26,3 +30,9 @@ def clean_tags(tags: pd.DataFrame) -> pd.DataFrame:
     cleaned = cleaned[cleaned["tag"] != ""]
     cleaned = cleaned.drop_duplicates(subset=["userId", "movieId", "tag"])
     return cleaned.reset_index(drop=True)
+
+
+def extract_release_year(title: str) -> int | None:
+    """Extract a 4-digit release year from the end of a MovieLens title."""
+    match = YEAR_PATTERN.search(str(title))
+    return int(match.group(1)) if match else None
