@@ -51,6 +51,15 @@ def get_cached_poster(tmdb_id: int | None, api_key: str | None) -> str | None:
     return fetch_poster_url(tmdb_id, api_key)
 
 
+def filter_by_genres(recs: pd.DataFrame, selected_genres: list[str]) -> pd.DataFrame:
+    """Keep movies that contain at least one of the selected genres."""
+    if not selected_genres or recs.empty:
+        return recs
+    wanted = set(selected_genres)
+    mask = recs["genres_list"].apply(lambda gs: bool(wanted.intersection(gs)))
+    return recs[mask].reset_index(drop=True)
+
+
 def render_results(
     recs: pd.DataFrame,
     tmdb_links: dict[int, int] | None = None,
@@ -107,6 +116,16 @@ def main():
                 help="0.0 = pure collaborative, 1.0 = pure content-based (0.3 scored best in evaluation).",
             )
 
+        all_genres = sorted(
+            {g for gs in movies["genres_list"] for g in gs}
+        )
+        selected_genres = st.multiselect(
+            "Filter by genre",
+            options=all_genres,
+            default=[],
+            placeholder="All genres",
+        )
+
     options = build_movie_options(movies)
     selected_label = st.selectbox(
         "Choose a movie you like",
@@ -117,12 +136,13 @@ def main():
     if selected_label:
         movie_id = options[selected_label]
         selected_title = movies.loc[movies["movieId"] == movie_id, "clean_title"].iloc[0]
+        fetch_n = 100 if selected_genres else 10
         if model_choice == "Content (TF-IDF)":
             recs = recommend_similar(
                 selected_title,
                 movies,
                 content_model["similarity_matrix"],
-                top_n=10,
+                top_n=fetch_n,
                 title_index=content_model["title_index"],
                 movie_id=movie_id,
             )
@@ -132,7 +152,7 @@ def main():
                 collab_model["knn"],
                 collab_model["movie_ids"],
                 movies,
-                top_n=10,
+                top_n=fetch_n,
             )
         else:
             recs = recommend_hybrid(
@@ -141,9 +161,10 @@ def main():
                 content_model,
                 collab_model,
                 content_weight=content_weight,
-                top_n=10,
+                top_n=fetch_n,
                 movie_id=movie_id,
             )
+        recs = filter_by_genres(recs, selected_genres).head(10)
         st.subheader(f"Recommendations for {selected_label}")
         render_results(recs, tmdb_links=tmdb_links, tmdb_api_key=tmdb_api_key)
 
