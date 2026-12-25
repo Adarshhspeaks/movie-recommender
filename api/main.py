@@ -128,10 +128,10 @@ def _serialize_movie(
     mid = int(row.movieId)
     tmdb_id = tmdb_links.get(mid)
     score = getattr(row, "score", None)
-    poster_url = (
-        poster_cache.get_poster_url(tmdb_id, tmdb_api_key)
+    images = (
+        poster_cache.get_images(tmdb_id, tmdb_api_key)
         if poster_cache and tmdb_api_key
-        else None
+        else {"poster_url": None, "backdrop_url": None}
     )
     return {
         "movieId": mid,
@@ -140,7 +140,8 @@ def _serialize_movie(
         "year": int(row.year) if pd.notna(row.year) else None,
         "genres": list(row.genres_list),
         "tmdbId": tmdb_id,
-        "poster_url": poster_url,
+        "poster_url": images["poster_url"],
+        "backdrop_url": images["backdrop_url"],
         "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
     }
 

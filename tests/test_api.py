@@ -82,13 +82,17 @@ def test_poster_cache_deduplicates_calls(monkeypatch):
 
     def fake_fetch(tmdb_id, api_key):
         calls.append(tmdb_id)
-        return f"https://image.tmdb.org/t/p/w342/{tmdb_id}.jpg"
+        return {
+            "poster_url": f"https://image.tmdb.org/t/p/w342/{tmdb_id}.jpg",
+            "backdrop_url": f"https://image.tmdb.org/t/p/w1280/{tmdb_id}_bg.jpg",
+        }
 
-    monkeypatch.setattr("api.posters.fetch_poster_url", fake_fetch)
+    monkeypatch.setattr("api.posters.fetch_movie_images", fake_fetch)
     cache = PosterCache(ttl_seconds=60)
-    first = cache.get_poster_url(603, "test-key")
+    first = cache.get_images(603, "test-key")
     second = cache.get_poster_url(603, "test-key")
-    assert first == second == "https://image.tmdb.org/t/p/w342/603.jpg"
+    assert first["poster_url"] == second == "https://image.tmdb.org/t/p/w342/603.jpg"
+    assert first["backdrop_url"] == "https://image.tmdb.org/t/p/w1280/603_bg.jpg"
     assert len(calls) == 1
 
 
