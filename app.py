@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 
+from src.bootstrap import ensure_data_and_models
 from src.collaborative import load_collaborative_model, recommend_similar_movies
 from src.content import MovieNotFoundError, load_content_model, recommend_similar
 from src.hybrid import recommend_hybrid
@@ -35,9 +36,10 @@ def get_tmdb_api_key() -> str | None:
         return None
 
 
-@st.cache_resource(show_spinner="Loading recommendation models...")
+@st.cache_resource(show_spinner="Preparing dataset and loading recommendation models...")
 def get_models() -> tuple[dict, dict, dict[int, int]]:
-    """Load and cache content model, collaborative model, and TMDB link map."""
+    """Download data/build models on first run, then load and cache artifacts."""
+    ensure_data_and_models()
     return (
         load_content_model(),
         load_collaborative_model(),
