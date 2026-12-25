@@ -37,3 +37,12 @@ def precision_at_k(recommended: list[int], relevant: set[int], k: int = 10) -> f
         return 0.0
     hits = sum(1 for item in top_k if item in relevant)
     return hits / k
+
+
+def recall_at_k(recommended: list[int], relevant: set[int], k: int = 10) -> float:
+    """Compute Recall@K for a single ranked recommendation list."""
+    if k <= 0 or not relevant:
+        return 0.0
+    top_k = recommended[:k]
+    hits = sum(1 for item in top_k if item in relevant)
+    return hits / len(relevant)
