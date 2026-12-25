@@ -35,6 +35,22 @@ def get_tmdb_api_key() -> str | None:
         return None
 
 
+@st.cache_resource(show_spinner="Loading recommendation models...")
+def get_models() -> tuple[dict, dict, dict[int, int]]:
+    """Load and cache content model, collaborative model, and TMDB link map."""
+    return (
+        load_content_model(),
+        load_collaborative_model(),
+        load_tmdb_links(),
+    )
+
+
+@st.cache_data(show_spinner=False, ttl=86400)
+def get_cached_poster(tmdb_id: int | None, api_key: str | None) -> str | None:
+    """Cache TMDB poster URL lookups for 24 hours."""
+    return fetch_poster_url(tmdb_id, api_key)
+
+
 def render_results(
     recs: pd.DataFrame,
     tmdb_links: dict[int, int] | None = None,
@@ -52,7 +68,7 @@ def render_results(
         for col, row in zip(cols, chunk.itertuples(index=False)):
             with col:
                 if tmdb_links and tmdb_api_key:
-                    poster_url = fetch_poster_url(tmdb_links.get(int(row.movieId)), tmdb_api_key)
+                    poster_url = get_cached_poster(tmdb_links.get(int(row.movieId)), tmdb_api_key)
                     if poster_url:
                         st.image(poster_url, use_container_width=True)
                 year = f" ({int(row.year)})" if pd.notna(row.year) else ""
@@ -69,10 +85,8 @@ def main():
         "Discover similar movies using content-based, collaborative, and hybrid "
         "recommendations built on the MovieLens dataset."
     )
-    content_model = load_content_model()
-    collab_model = load_collaborative_model()
+    content_model, collab_model, tmdb_links = get_models()
     movies = content_model["movies"]
-    tmdb_links = load_tmdb_links()
     tmdb_api_key = get_tmdb_api_key()
 
     with st.sidebar:
