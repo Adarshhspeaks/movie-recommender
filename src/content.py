@@ -70,3 +70,23 @@ def lookup_movie(
         if filtered:
             return filtered[0]
     return candidates[0]
+
+
+def recommend_similar(
+    title: str,
+    movies: pd.DataFrame,
+    similarity_matrix: np.ndarray,
+    top_n: int = 10,
+    title_index: dict[str, list[int]] | None = None,
+    year: int | None = None,
+    movie_id: int | None = None,
+) -> pd.DataFrame:
+    """Return top-N movies most similar to the given title by cosine similarity."""
+    idx = lookup_movie(title, movies, title_index=title_index, year=year, movie_id=movie_id)
+    if idx is None:
+        return movies.iloc[0:0].assign(score=pd.Series(dtype=float))
+    scores = similarity_matrix[idx]
+    top_indices = np.argsort(scores)[::-1][:top_n]
+    results = movies.iloc[top_indices].copy()
+    results["score"] = scores[top_indices].astype(float)
+    return results.reset_index(drop=True)
