@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { fetchGenres, fetchRecommendations } from "../api.js";
+
+const MODEL_OPTIONS = [
+  { id: "content", label: "Content" },
+  { id: "collaborative", label: "Collaborative" },
+  { id: "hybrid", label: "Hybrid" },
+];
+
+function RecCard({ movie, index, onSelect }) {
+  const [failed, setFailed] = useState(false);
+  const showPoster = movie.poster_url && !failed;
+  const matchPct =
+    typeof movie.score === "number" ? Math.round(Math.min(Math.max(movie.score, 0), 1) * 100) : null;
+
+  return (
+    <motion.button
+      type="button"
+      className="rec-card"
+      onClick={() => onSelect(movie)}
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: Math.min(index * 0.045, 0.45), ease: [0.22, 1, 0.36, 1] }}
+    >
+      <div className="rec-poster-wrap">
+        {showPoster ? (
+          <img
+            src={movie.poster_url}
+            alt={`${movie.clean_title} poster`}
+            loading="lazy"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <div className="rec-poster-fallback" aria-hidden="true">
+            {movie.clean_title.slice(0, 1).toUpperCase()}
+          </div>
+        )}
+
+        <div className="rec-hover-overlay">
+          {matchPct !== null && (
+            <span className="rec-match">{matchPct}% Match</span>
+          )}
+          {movie.reason && <p className="rec-reason">{movie.reason}</p>}
+        </div>
+      </div>
+
+      <div className="rec-body">
+        <p className="rec-title">{movie.clean_title}</p>
+        <p className="rec-meta">
+          {movie.year || "—"}
+          {movie.genres?.length ? ` · ${movie.genres.slice(0, 2).join(", ")}` : ""}
+        </p>
+      </div>
+    </motion.button>
+  );
+}
+
+export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
+  const [model, setModel] = useState("hybrid");
+  const [weight, setWeight] = useState(0.3);
+  const [genres, setGenres] = useState([]);
+  const [selectedGenres, setSelectedGenres] = useState([]);
+  const [results, setResults] = useState([]);
+  const [movieMeta, setMovieMeta] = useState(movie);
+  const [fallbackUsed, setFallbackUsed] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setMovieMeta(movie);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [movie]);
+
+  useEffect(() => {
+    fetchGenres()
+      .then(setGenres)
+      .catch(() => setGenres([]));
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!movie?.movieId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchRecommendations({
+        movieId: movie.movieId,
+        model,
+        weight,
+        genres: selectedGenres,
+        limit: 12,
+      });
+      if (data.movie) setMovieMeta(data.movie);
+      setResults(data.results || []);
+      setFallbackUsed(Boolean(data.fallback));
+    } catch (err) {
+      setResults([]);
+      setFallbackUsed(false);
+      setError(err.message || "Could not load recommendations.");
+    } finally {
+      setLoading(false);
+    }
+  }, [movie?.movieId, model, weight, selectedGenres]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function toggleGenre(genre) {
+    setSelectedGenres((prev) =>
+      prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
+    );
+  }
+
+  const backdropSrc = movieMeta?.backdrop_url || movieMeta?.poster_url || null;
+
+  return (
+    <motion.div
+      className="detail-shell"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.3 }}
+    >
+      {/* Full-width HD TMDB Backdrop Hero */}
+      <section className="detail-hero">
+        {backdropSrc && (
+          <motion.img
+            layoutId={`movie-media-${movie.movieId}`}
+            src={backdropSrc}
+            alt=""
+            className="detail-backdrop-img"
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          />
+        )}
+        <div className="detail-backdrop-scrim" />
+
+        <div className="detail-hero-inner">
+          <button type="button" className="detail-back" onClick={onBack}>
+            ← Back to archive
+          </button>
+
+          <div className="detail-hero-text">
+            <p className="detail-kicker">
+              {movieMeta?.year || "—"}
+              {movieMeta?.genres?.length ? ` · ${movieMeta.genres.join(" / ")}` : ""}
+            </p>
+            <h1 className="display-wide detail-title">{movieMeta?.clean_title}</h1>
+          </div>
+        </div>
+      </section>
+
+      {/* Cream Editorial Recommendations Band */}
+      <section className="detail-cream-band">
+        <div className="detail-controls-bar">
+          <div className="detail-control-block">
+            <span className="detail-label">Model</span>
+            <div className="mono-segmented" role="group" aria-label="Recommendation model">
+              {MODEL_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`mono-seg-btn ${model === opt.id ? "active" : ""}`}
+                  onClick={() => setModel(opt.id)}
+                >
+                  {model === opt.id && (
+                    <motion.span
+                      layoutId="active-model-pill"
+                      className="mono-seg-pill"
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  )}
+                  <span className="mono-seg-label">{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {model === "hybrid" && (
+            <div className="detail-control-block detail-slider-block">
+              <div className="detail-slider-head">
+                <label className="detail-label" htmlFor="detail-weight">
+                  Blend
+                </label>
+                <span className="detail-blend-readout">
+                  {Math.round(weight * 100)}% Content / {Math.round((1 - weight) * 100)}% Collaborative
+                </span>
+              </div>
+              <input
+                id="detail-weight"
+                className="mono-slider"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={weight}
+                onChange={(e) => setWeight(Number(e.target.value))}
+              />
+            </div>
+          )}
+        </div>
+
+        {genres.length > 0 && (
+          <div className="detail-genres">
+            {genres.map((genre) => {
+              const active = selectedGenres.includes(genre);
+              return (
+                <button
+                  key={genre}
+                  type="button"
+                  className={`mono-pill ${active ? "active" : ""}`}
+                  onClick={() => toggleGenre(genre)}
+                >
+                  {genre}
+                </button>
+              );
+            })}
+            {selectedGenres.length > 0 && (
+              <button
+                type="button"
+                className="mono-clear-link"
+                onClick={() => setSelectedGenres([])}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="edge-row detail-section-head">
+          <h2 className="display-wide detail-grid-title">Recommended</h2>
+          <span className="detail-count">
+            {loading ? "Loading..." : `${results.length} Films`}
+          </span>
+        </div>
+
+        {fallbackUsed && !loading && (
+          <p className="detail-notice">
+            Not enough rating history for collaborative matches on this film — showing
+            top weighted-rated selections instead.
+          </p>
+        )}
+
+        {error && (
+          <div className="detail-state" role="alert">
+            <h3 className="display-wide">Unavailable</h3>
+            <p>{error}</p>
+            <button type="button" className="mono-btn" onClick={load}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        {!error && loading && (
+          <div className="rec-grid">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className="rec-card" aria-hidden="true">
+                <div className="rec-poster-wrap shimmer-light" />
+                <div className="shimmer-light" style={{ height: 14, width: "75%", marginTop: 10 }} />
+                <div className="shimmer-light" style={{ height: 11, width: "45%", marginTop: 6 }} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!error && !loading && results.length === 0 && (
+          <div className="detail-state">
+            <h3 className="display-wide">No Matches</h3>
+            <p>Try removing a genre filter or switching the recommendation model.</p>
+            {selectedGenres.length > 0 && (
+              <button
+                type="button"
+                className="mono-btn"
+                onClick={() => setSelectedGenres([])}
+              >
+                Clear Genre Filters
+              </button>
+            )}
+          </div>
+        )}
+
+        {!error && !loading && results.length > 0 && (
+          <div className="rec-grid">
+            {results.map((rec, idx) => (
+              <RecCard
+                key={rec.movieId}
+                movie={rec}
+                index={idx}
+                onSelect={onSelectMovie}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </motion.div>
+  );
+}
