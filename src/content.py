@@ -1,5 +1,7 @@
+import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 
 def build_text_features(movies: pd.DataFrame) -> pd.Series:
@@ -16,3 +18,8 @@ def fit_tfidf(texts: pd.Series):
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
     matrix = vectorizer.fit_transform(texts.fillna(""))
     return vectorizer, matrix
+
+
+def compute_similarity_matrix(tfidf_matrix) -> np.ndarray:
+    """Compute pairwise cosine similarity matrix from a TF-IDF matrix."""
+    return cosine_similarity(tfidf_matrix).astype(np.float32)
