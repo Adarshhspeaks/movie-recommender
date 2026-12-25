@@ -1,6 +1,11 @@
+import pickle
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix, diags
+
+from src.config import MODEL_DIR
 
 
 def build_user_item_matrix(ratings: pd.DataFrame) -> pd.DataFrame:
@@ -133,3 +138,47 @@ def compute_weighted_ratings(
     if top_n is not None:
         return merged.head(top_n).reset_index(drop=True)
     return merged
+
+
+def build_collaborative_model(
+    ratings: pd.DataFrame,
+    movies: pd.DataFrame,
+    min_movie_ratings: int = 10,
+    min_user_ratings: int = 20,
+    n_neighbors: int = 20,
+) -> dict:
+    """Build all artifacts for the item-based collaborative recommender."""
+    filtered = filter_rare_movies(ratings, min_movie_ratings=min_movie_ratings)
+    filtered = filter_inactive_users(filtered, min_user_ratings=min_user_ratings)
+    user_item = build_user_item_matrix(filtered)
+    item_user, movie_ids, user_ids = to_sparse_matrix(user_item)
+    knn = fit_item_knn(item_user, n_neighbors=n_neighbors)
+    weighted = compute_weighted_ratings(ratings, movies)
+    return {
+        "knn": knn,
+        "movie_ids": movie_ids,
+        "user_ids": user_ids,
+        "weighted_ratings": weighted,
+        "min_movie_ratings": min_movie_ratings,
+        "min_user_ratings": min_user_ratings,
+    }
+
+
+def save_collaborative_model(
+    model: dict,
+    path: Path = MODEL_DIR / "collaborative_model.pkl",
+) -> Path:
+    """Persist the collaborative model artifacts to disk."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(model, f)
+    return path
+
+
+def load_collaborative_model(
+    path: Path = MODEL_DIR / "collaborative_model.pkl",
+) -> dict:
+    """Load the collaborative model artifacts from disk."""
+    with open(path, "rb") as f:
+        return pickle.load(f)
