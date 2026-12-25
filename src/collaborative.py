@@ -90,3 +90,21 @@ def recommend_similar_movies(
     recs = movies[movies["movieId"].isin(nbr_movie_ids)].copy()
     recs["score"] = recs["movieId"].map(score_map)
     return recs.sort_values("score", ascending=False).reset_index(drop=True)
+
+
+def get_popular_movies(
+    ratings: pd.DataFrame,
+    movies: pd.DataFrame,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Return top-N most rated movies as a cold-start popularity fallback."""
+    stats = (
+        ratings.groupby("movieId")["rating"]
+        .agg(rating_count="count", mean_rating="mean")
+        .reset_index()
+    )
+    merged = movies.merge(stats, on="movieId", how="inner")
+    merged = merged.sort_values(
+        ["rating_count", "mean_rating"], ascending=[False, False]
+    )
+    return merged.head(top_n).reset_index(drop=True)
