@@ -16,3 +16,10 @@ def filter_rare_movies(ratings: pd.DataFrame, min_movie_ratings: int = 10) -> pd
     counts = ratings.groupby("movieId")["rating"].count()
     valid_movies = counts[counts >= min_movie_ratings].index
     return ratings[ratings["movieId"].isin(valid_movies)].reset_index(drop=True)
+
+
+def filter_inactive_users(ratings: pd.DataFrame, min_user_ratings: int = 20) -> pd.DataFrame:
+    """Keep only users with at least `min_user_ratings` ratings."""
+    counts = ratings.groupby("userId")["rating"].count()
+    valid_users = counts[counts >= min_user_ratings].index
+    return ratings[ratings["userId"].isin(valid_users)].reset_index(drop=True)
