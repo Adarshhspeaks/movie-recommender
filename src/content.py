@@ -85,7 +85,11 @@ def recommend_similar(
     idx = lookup_movie(title, movies, title_index=title_index, year=year, movie_id=movie_id)
     if idx is None:
         return movies.iloc[0:0].assign(score=pd.Series(dtype=float))
-    scores = similarity_matrix[idx]
+    scores = similarity_matrix[idx].copy()
+    scores[idx] = -1.0
+    input_movie_id = movies.iloc[idx]["movieId"]
+    dup_mask = (movies["movieId"] == input_movie_id).to_numpy()
+    scores[dup_mask] = -1.0
     top_indices = np.argsort(scores)[::-1][:top_n]
     results = movies.iloc[top_indices].copy()
     results["score"] = scores[top_indices].astype(float)
