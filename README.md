@@ -2,6 +2,13 @@
 
 A full-stack movie recommendation system built on the **MovieLens `ml-latest-small`** dataset, featuring content-based (TF-IDF + cosine similarity), collaborative (sparse item-KNN), and tunable hybrid models served by **FastAPI** and a **React (Vite)** frontend.
 
+## Live Demo
+
+- **Frontend (Vercel)**: https://movie-recommender-beige.vercel.app
+- **Backend API (Render)**: https://movie-recommender-api-9w6x.onrender.com (`GET /health`, `GET /movies`, `GET /recommendations`)
+
+> Note: Render Free tier spins down when idle, so the very first request may take ~30–50 seconds to wake up.
+
 ## Architecture
 
 - **`src/`** — Data loading & cleaning, EDA plots, TF-IDF content model, sparse cosine item-KNN collaborative model, hybrid scoring, held-out evaluation, TMDB poster lookup, and first-run bootstrap (`ensure_data_and_models()`).
