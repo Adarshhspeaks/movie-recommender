@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchGenres, fetchRecommendations } from "./api.js";
 import Controls from "./components/Controls.jsx";
 import MovieCard from "./components/MovieCard.jsx";
@@ -11,6 +11,9 @@ export default function App() {
   const [genres, setGenres] = useState([]);
   const [selectedGenres, setSelectedGenres] = useState([]);
   const [results, setResults] = useState([]);
+  const [fallbackUsed, setFallbackUsed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     fetchGenres()
@@ -18,21 +21,37 @@ export default function App() {
       .catch(() => setGenres([]));
   }, []);
 
-  useEffect(() => {
+  const loadRecommendations = useCallback(async () => {
     if (!selectedMovie) {
       setResults([]);
+      setError(null);
+      setFallbackUsed(false);
       return;
     }
-    fetchRecommendations({
-      movieId: selectedMovie.movieId,
-      model,
-      weight,
-      genres: selectedGenres,
-      limit: 10,
-    })
-      .then((data) => setResults(data.results || []))
-      .catch(() => setResults([]));
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchRecommendations({
+        movieId: selectedMovie.movieId,
+        model,
+        weight,
+        genres: selectedGenres,
+        limit: 10,
+      });
+      setResults(data.results || []);
+      setFallbackUsed(Boolean(data.fallback));
+    } catch (err) {
+      setResults([]);
+      setFallbackUsed(false);
+      setError(err.message || "Something went wrong while fetching recommendations.");
+    } finally {
+      setLoading(false);
+    }
   }, [selectedMovie, model, weight, selectedGenres]);
+
+  useEffect(() => {
+    loadRecommendations();
+  }, [loadRecommendations]);
 
   function toggleGenre(genre) {
     setSelectedGenres((prev) =>
@@ -50,6 +69,7 @@ export default function App() {
           collaborative, and hybrid recommendation models.
         </p>
       </header>
+
       <section className="panel">
         <SearchBar selectedMovie={selectedMovie} onSelect={setSelectedMovie} />
         <Controls
@@ -63,18 +83,86 @@ export default function App() {
           onClearGenres={() => setSelectedGenres([])}
         />
       </section>
-      {results.length > 0 && (
-        <section>
-          <div className="section-heading">
-            <h2>Recommended for {selectedMovie?.clean_title}</h2>
+
+      <main className="results-area">
+        {!selectedMovie && !loading && (
+          <div className="state-box">
+            <h2>Start by searching for a movie</h2>
+            <p className="subtle">
+              Type a title like &ldquo;The Matrix&rdquo;, &ldquo;Toy Story&rdquo;, or
+              &ldquo;Inception&rdquo; to discover similar recommendations.
+            </p>
           </div>
-          <div className="movie-grid">
-            {results.map((movie) => (
-              <MovieCard key={movie.movieId} movie={movie} />
-            ))}
+        )}
+
+        {error && (
+          <div className="state-box error-box" role="alert">
+            <h2>Could not load recommendations</h2>
+            <p className="subtle">{error}</p>
+            <button type="button" className="retry-btn" onClick={loadRecommendations}>
+              Try again
+            </button>
           </div>
-        </section>
-      )}
+        )}
+
+        {selectedMovie && loading && (
+          <section>
+            <div className="section-heading">
+              <h2>Finding picks like {selectedMovie.clean_title}...</h2>
+            </div>
+            <div className="movie-grid">
+              {Array.from({ length: 10 }).map((_, idx) => (
+                <div key={idx} className="skeleton-card" aria-hidden="true">
+                  <div className="skeleton-poster shimmer" />
+                  <div className="skeleton-line shimmer" />
+                  <div className="skeleton-line short shimmer" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {selectedMovie && !loading && !error && results.length === 0 && (
+          <div className="state-box">
+            <h2>No matching movies found</h2>
+            <p className="subtle">
+              Try removing a genre filter or switching to a different recommendation model.
+            </p>
+            {selectedGenres.length > 0 && (
+              <button
+                type="button"
+                className="retry-btn"
+                onClick={() => setSelectedGenres([])}
+              >
+                Clear genre filters
+              </button>
+            )}
+          </div>
+        )}
+
+        {selectedMovie && !loading && !error && results.length > 0 && (
+          <section>
+            <div className="section-heading">
+              <h2>
+                Recommended for {selectedMovie.clean_title}
+                {selectedMovie.year ? ` (${selectedMovie.year})` : ""}
+              </h2>
+              <span className="subtle">{results.length} results</span>
+            </div>
+            {fallbackUsed && (
+              <p className="notice-bar">
+                Not enough rating history for collaborative neighbors on this movie — showing
+                top-rated popular picks instead.
+              </p>
+            )}
+            <div className="movie-grid">
+              {results.map((movie) => (
+                <MovieCard key={movie.movieId} movie={movie} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 }

@@ -388,3 +388,88 @@ input[type="range"] {
   cursor: pointer;
   padding: 0;
 }
+
+.results-area {
+  flex: 1;
+}
+
+.state-box {
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+}
+
+.state-box h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.2rem;
+}
+
+.state-box p {
+  margin: 0;
+}
+
+.error-box {
+  border-color: rgba(229, 9, 20, 0.45);
+  background: rgba(229, 9, 20, 0.08);
+}
+
+.retry-btn {
+  margin-top: 1rem;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notice-bar {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  margin: 0 0 1rem;
+}
+
+.skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  padding-bottom: 0.85rem;
+}
+
+.skeleton-poster {
+  aspect-ratio: 2 / 3;
+  margin-bottom: 0.75rem;
+}
+
+.skeleton-line {
+  height: 12px;
+  margin: 0 0.85rem 0.5rem;
+  border-radius: 6px;
+}
+
+.skeleton-line.short {
+  width: 55%;
+}
+
+.shimmer {
+  background: linear-gradient(90deg, #1a1f2c 25%, #252c3f 50%, #1a1f2c 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.25s infinite linear;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
