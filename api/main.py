@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
 import pandas as pd
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 
 from api.posters import PosterCache
 from api.settings import get_tmdb_api_key
@@ -130,6 +130,17 @@ def get_recommendations(
     collab_model: dict = request.app.state.collab_model
     tmdb_links: dict[int, int] = request.app.state.tmdb_links
 
+    if movie_id is None and not (title and title.strip()):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either 'movie_id' or 'title'.",
+        )
+    if model not in {"hybrid", "content", "collaborative"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid model. Choose from: hybrid, content, collaborative.",
+        )
+
     idx = lookup_movie(
         title or "",
         movies,
@@ -137,7 +148,14 @@ def get_recommendations(
         movie_id=movie_id,
     )
     if idx is None:
-        return {"movie": None, "model": model, "results": [], "fallback": False}
+        suggestions = search_titles(title, movies, n=3) if title else []
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "message": "Movie not found.",
+                "suggestions": suggestions,
+            },
+        )
 
     target_row = movies.iloc[idx]
     resolved_id = int(target_row["movieId"])
