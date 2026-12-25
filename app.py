@@ -61,6 +61,16 @@ def main():
             options=["Hybrid", "Content (TF-IDF)", "Collaborative (Item-KNN)"],
             index=0,
         )
+        content_weight = 0.3
+        if model_choice == "Hybrid":
+            content_weight = st.slider(
+                "Content weight",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.3,
+                step=0.05,
+                help="0.0 = pure collaborative, 1.0 = pure content-based (0.3 scored best in evaluation).",
+            )
 
     options = build_movie_options(movies)
     selected_label = st.selectbox(
@@ -95,7 +105,7 @@ def main():
                 movies,
                 content_model,
                 collab_model,
-                content_weight=0.3,
+                content_weight=content_weight,
                 top_n=10,
                 movie_id=movie_id,
             )
