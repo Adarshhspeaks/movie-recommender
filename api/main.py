@@ -5,8 +5,14 @@ from fastapi import FastAPI, Query, Request
 
 from api.settings import get_tmdb_api_key
 from src.bootstrap import ensure_data_and_models
-from src.collaborative import load_collaborative_model
-from src.content import load_content_model, search_titles
+from src.collaborative import load_collaborative_model, recommend_similar_movies
+from src.content import (
+    load_content_model,
+    lookup_movie,
+    recommend_similar,
+    search_titles,
+)
+from src.hybrid import recommend_hybrid
 from src.tmdb import load_tmdb_links
 
 
@@ -79,3 +85,97 @@ def search_movies(
             }
         )
     return {"query": query, "results": results}
+
+
+def _serialize_movie(row, tmdb_links: dict[int, int]) -> dict:
+    mid = int(row.movieId)
+    score = getattr(row, "score", None)
+    return {
+        "movieId": mid,
+        "title": row.title,
+        "clean_title": row.clean_title,
+        "year": int(row.year) if pd.notna(row.year) else None,
+        "genres": list(row.genres_list),
+        "tmdbId": tmdb_links.get(mid),
+        "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
+    }
+
+
+@app.get("/recommendations")
+def get_recommendations(
+    request: Request,
+    movie_id: int | None = Query(None, description="MovieLens movieId"),
+    title: str | None = Query(None, description="Movie title (if movie_id omitted)"),
+    model: str = Query("hybrid", description="hybrid | content | collaborative"),
+    weight: float = Query(0.3, ge=0.0, le=1.0, description="Content weight for hybrid model"),
+    genres: str | None = Query(None, description="Comma-separated genres filter"),
+    limit: int = Query(10, ge=1, le=50),
+) -> dict:
+    movies: pd.DataFrame = request.app.state.movies
+    content_model: dict = request.app.state.content_model
+    collab_model: dict = request.app.state.collab_model
+    tmdb_links: dict[int, int] = request.app.state.tmdb_links
+
+    idx = lookup_movie(
+        title or "",
+        movies,
+        title_index=content_model["title_index"],
+        movie_id=movie_id,
+    )
+    if idx is None:
+        return {"movie": None, "model": model, "results": [], "fallback": False}
+
+    target_row = movies.iloc[idx]
+    resolved_id = int(target_row["movieId"])
+    resolved_title = str(target_row["clean_title"])
+
+    selected_genres = [g.strip() for g in (genres or "").split(",") if g.strip()]
+    fetch_n = max(limit * 5, 100) if selected_genres else limit
+    used_fallback = False
+
+    if model == "content":
+        recs = recommend_similar(
+            resolved_title,
+            movies,
+            content_model["similarity_matrix"],
+            top_n=fetch_n,
+            title_index=content_model["title_index"],
+            movie_id=resolved_id,
+        )
+    elif model == "collaborative":
+        recs = recommend_similar_movies(
+            resolved_id,
+            collab_model["knn"],
+            collab_model["movie_ids"],
+            movies,
+            top_n=fetch_n,
+        )
+        if recs.empty:
+            used_fallback = True
+            recs = collab_model["weighted_ratings"].head(fetch_n).copy()
+            recs["score"] = recs["weighted_rating"]
+    else:
+        recs = recommend_hybrid(
+            resolved_title,
+            movies,
+            content_model,
+            collab_model,
+            content_weight=weight,
+            top_n=fetch_n,
+            movie_id=resolved_id,
+        )
+
+    if selected_genres and not recs.empty:
+        wanted = {g.lower() for g in selected_genres}
+        mask = recs["genres_list"].apply(lambda gs: bool(wanted.intersection(g.lower() for g in gs)))
+        recs = recs[mask].reset_index(drop=True)
+
+    recs = recs.head(limit)
+    return {
+        "movie": _serialize_movie(target_row, tmdb_links),
+        "model": model,
+        "weight": weight if model == "hybrid" else None,
+        "genres": selected_genres,
+        "fallback": used_fallback,
+        "results": [_serialize_movie(r, tmdb_links) for r in recs.itertuples(index=False)],
+    }
