@@ -1,9 +1,13 @@
 import difflib
+import pickle
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+
+from src.config import MODEL_DIR
 
 
 class MovieNotFoundError(ValueError):
@@ -152,3 +156,37 @@ def search_titles(
                 break
 
     return results[:n]
+
+
+def build_content_model(movies: pd.DataFrame) -> dict:
+    """Build all artifacts for the content-based recommender."""
+    texts = build_text_features(movies)
+    vectorizer, tfidf_matrix = fit_tfidf(texts)
+    title_index = build_title_index(movies)
+    return {
+        "movies": movies.reset_index(drop=True),
+        "vectorizer": vectorizer,
+        "tfidf_matrix": tfidf_matrix,
+        "title_index": title_index,
+    }
+
+
+def save_content_model(model: dict, path: Path = MODEL_DIR / "content_model.pkl") -> Path:
+    """Persist the content model artifacts to disk."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(model, f)
+    return path
+
+
+def load_content_model(
+    path: Path = MODEL_DIR / "content_model.pkl",
+    with_similarity: bool = True,
+) -> dict:
+    """Load the content model artifacts from disk."""
+    with open(path, "rb") as f:
+        model = pickle.load(f)
+    if with_similarity and "similarity_matrix" not in model:
+        model["similarity_matrix"] = compute_similarity_matrix(model["tfidf_matrix"])
+    return model
