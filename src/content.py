@@ -23,3 +23,50 @@ def fit_tfidf(texts: pd.Series):
 def compute_similarity_matrix(tfidf_matrix) -> np.ndarray:
     """Compute pairwise cosine similarity matrix from a TF-IDF matrix."""
     return cosine_similarity(tfidf_matrix).astype(np.float32)
+
+
+def build_title_index(movies: pd.DataFrame) -> dict[str, list[int]]:
+    """Map normalized movie titles to all matching row indices (handles duplicates)."""
+    index: dict[str, list[int]] = {}
+    for pos, row in enumerate(movies.itertuples(index=False)):
+        keys = {str(row.title).strip().lower()}
+        if hasattr(row, "clean_title") and pd.notna(row.clean_title):
+            keys.add(str(row.clean_title).strip().lower())
+        for key in keys:
+            index.setdefault(key, []).append(pos)
+    return index
+
+
+def get_title_matches(
+    title: str,
+    movies: pd.DataFrame,
+    title_index: dict[str, list[int]] | None = None,
+) -> list[int]:
+    """Return all row indices matching a movie title (case-insensitive)."""
+    if title_index is None:
+        title_index = build_title_index(movies)
+    key = str(title).strip().lower()
+    return list(title_index.get(key, []))
+
+
+def lookup_movie(
+    title: str,
+    movies: pd.DataFrame,
+    title_index: dict[str, list[int]] | None = None,
+    year: int | None = None,
+    movie_id: int | None = None,
+) -> int | None:
+    """Look up a single movie row index, disambiguating duplicate titles by year or movieId."""
+    if movie_id is not None:
+        matches = movies.index[movies["movieId"] == movie_id].tolist()
+        if matches:
+            return movies.index.get_loc(matches[0])
+        return None
+    candidates = get_title_matches(title, movies, title_index)
+    if not candidates:
+        return None
+    if year is not None and len(candidates) > 1 and "year" in movies.columns:
+        filtered = [i for i in candidates if movies.iloc[i]["year"] == year]
+        if filtered:
+            return filtered[0]
+    return candidates[0]
