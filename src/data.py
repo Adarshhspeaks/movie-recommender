@@ -16,3 +16,13 @@ def load_ratings(path=RAW_DIR / "ratings.csv"):
 def load_tags(path=RAW_DIR / "tags.csv"):
     """Load the MovieLens tags dataset."""
     return pd.read_csv(path)
+
+
+def clean_tags(tags: pd.DataFrame) -> pd.DataFrame:
+    """Normalize tag text, drop empty values, and deduplicate per user/movie."""
+    cleaned = tags.copy()
+    cleaned = cleaned.dropna(subset=["tag"])
+    cleaned["tag"] = cleaned["tag"].astype(str).str.strip().str.lower()
+    cleaned = cleaned[cleaned["tag"] != ""]
+    cleaned = cleaned.drop_duplicates(subset=["userId", "movieId", "tag"])
+    return cleaned.reset_index(drop=True)
