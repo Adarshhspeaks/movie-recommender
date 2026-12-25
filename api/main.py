@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import pandas as pd
 from fastapi import FastAPI, Query, Request
 
+from api.posters import PosterCache
 from api.settings import get_tmdb_api_key
 from src.bootstrap import ensure_data_and_models
 from src.collaborative import load_collaborative_model, recommend_similar_movies
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
     app.state.movies = movies
     app.state.tmdb_links = load_tmdb_links()
     app.state.tmdb_api_key = get_tmdb_api_key()
+    app.state.poster_cache = PosterCache()
     app.state.genres = sorted({g for gs in movies["genres_list"] for g in gs})
     yield
 
@@ -87,16 +89,28 @@ def search_movies(
     return {"query": query, "results": results}
 
 
-def _serialize_movie(row, tmdb_links: dict[int, int]) -> dict:
+def _serialize_movie(
+    row,
+    tmdb_links: dict[int, int],
+    poster_cache: PosterCache | None = None,
+    tmdb_api_key: str | None = None,
+) -> dict:
     mid = int(row.movieId)
+    tmdb_id = tmdb_links.get(mid)
     score = getattr(row, "score", None)
+    poster_url = (
+        poster_cache.get_poster_url(tmdb_id, tmdb_api_key)
+        if poster_cache and tmdb_api_key
+        else None
+    )
     return {
         "movieId": mid,
         "title": row.title,
         "clean_title": row.clean_title,
         "year": int(row.year) if pd.notna(row.year) else None,
         "genres": list(row.genres_list),
-        "tmdbId": tmdb_links.get(mid),
+        "tmdbId": tmdb_id,
+        "poster_url": poster_url,
         "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
     }
 
@@ -172,10 +186,23 @@ def get_recommendations(
 
     recs = recs.head(limit)
     return {
-        "movie": _serialize_movie(target_row, tmdb_links),
+        "movie": _serialize_movie(
+            target_row,
+            tmdb_links,
+            request.app.state.poster_cache,
+            request.app.state.tmdb_api_key,
+        ),
         "model": model,
         "weight": weight if model == "hybrid" else None,
         "genres": selected_genres,
         "fallback": used_fallback,
-        "results": [_serialize_movie(r, tmdb_links) for r in recs.itertuples(index=False)],
+        "results": [
+            _serialize_movie(
+                r,
+                tmdb_links,
+                request.app.state.poster_cache,
+                request.app.state.tmdb_api_key,
+            )
+            for r in recs.itertuples(index=False)
+        ],
     }
