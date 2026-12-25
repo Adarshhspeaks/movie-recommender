@@ -71,3 +71,22 @@ def query_item_knn(
     sims[item_idx] = -1.0
     top_indices = np.argsort(sims)[::-1][:k]
     return top_indices, sims[top_indices]
+
+
+def recommend_similar_movies(
+    movie_id: int,
+    knn: dict,
+    movie_ids: list[int],
+    movies: pd.DataFrame,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Return top-N collaboratively similar movies for a given movieId."""
+    id_to_idx = {mid: i for i, mid in enumerate(movie_ids)}
+    if movie_id not in id_to_idx:
+        return movies.iloc[0:0].assign(score=pd.Series(dtype=float))
+    nbr_indices, sims = query_item_knn(knn, id_to_idx[movie_id], n_neighbors=top_n)
+    nbr_movie_ids = [movie_ids[i] for i in nbr_indices]
+    score_map = {mid: float(s) for mid, s in zip(nbr_movie_ids, sims)}
+    recs = movies[movies["movieId"].isin(nbr_movie_ids)].copy()
+    recs["score"] = recs["movieId"].map(score_map)
+    return recs.sort_values("score", ascending=False).reset_index(drop=True)
