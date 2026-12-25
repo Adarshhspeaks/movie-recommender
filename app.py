@@ -1,7 +1,9 @@
 import pandas as pd
 import streamlit as st
 
+from src.collaborative import load_collaborative_model, recommend_similar_movies
 from src.content import load_content_model, recommend_similar
+from src.hybrid import recommend_hybrid
 
 st.set_page_config(
     page_title="Movie Recommender",
@@ -49,7 +51,17 @@ def main():
         "recommendations built on the MovieLens dataset."
     )
     content_model = load_content_model()
+    collab_model = load_collaborative_model()
     movies = content_model["movies"]
+
+    with st.sidebar:
+        st.header("Settings")
+        model_choice = st.radio(
+            "Recommendation model",
+            options=["Hybrid", "Content (TF-IDF)", "Collaborative (Item-KNN)"],
+            index=0,
+        )
+
     options = build_movie_options(movies)
     selected_label = st.selectbox(
         "Choose a movie you like",
@@ -60,14 +72,33 @@ def main():
     if selected_label:
         movie_id = options[selected_label]
         selected_title = movies.loc[movies["movieId"] == movie_id, "clean_title"].iloc[0]
-        recs = recommend_similar(
-            selected_title,
-            movies,
-            content_model["similarity_matrix"],
-            top_n=10,
-            title_index=content_model["title_index"],
-            movie_id=movie_id,
-        )
+        if model_choice == "Content (TF-IDF)":
+            recs = recommend_similar(
+                selected_title,
+                movies,
+                content_model["similarity_matrix"],
+                top_n=10,
+                title_index=content_model["title_index"],
+                movie_id=movie_id,
+            )
+        elif model_choice == "Collaborative (Item-KNN)":
+            recs = recommend_similar_movies(
+                movie_id,
+                collab_model["knn"],
+                collab_model["movie_ids"],
+                movies,
+                top_n=10,
+            )
+        else:
+            recs = recommend_hybrid(
+                selected_title,
+                movies,
+                content_model,
+                collab_model,
+                content_weight=0.3,
+                top_n=10,
+                movie_id=movie_id,
+            )
         st.subheader(f"Recommendations for {selected_label}")
         render_results(recs)
 
