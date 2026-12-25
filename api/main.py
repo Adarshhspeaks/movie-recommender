@@ -1,7 +1,9 @@
+import os
 from contextlib import asynccontextmanager
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from api.posters import PosterCache
 from api.settings import get_tmdb_api_key
@@ -39,6 +41,21 @@ app = FastAPI(
     version="1.0.0",
     description="Content-based, collaborative, and hybrid movie recommendations.",
     lifespan=lifespan,
+)
+
+DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
 
