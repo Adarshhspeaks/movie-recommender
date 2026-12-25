@@ -163,6 +163,16 @@ export default function App() {
           </section>
         )}
       </main>
+
+      <footer className="app-footer">
+        <p>
+          Movie posters powered by{" "}
+          <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+            TMDB
+          </a>
+          . This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </p>
+      </footer>
     </div>
   );
 }
