@@ -1,198 +1,315 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { fetchFeatured } from "./api.js";
+import Navbar from "./components/Navbar.jsx";
 import SearchBar from "./components/SearchBar.jsx";
 
-function PosterWallCard({ movie, index, onSelect }) {
-  const [failed, setFailed] = useState(false);
-  const showImage = movie.poster_url && !failed;
-
-  return (
-    <motion.button
-      type="button"
-      className="wall-card"
-      onClick={() => onSelect(movie)}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.38, delay: Math.min(index * 0.04, 0.4), ease: "easeOut" }}
-    >
-      <div className="wall-poster">
-        {showImage ? (
-          <img
-            src={movie.poster_url}
-            alt={`${movie.clean_title} poster`}
-            loading="lazy"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <div className="wall-fallback" aria-hidden="true">
-            {movie.clean_title.slice(0, 1).toUpperCase()}
-          </div>
-        )}
-      </div>
-      <div>
-        <p className="wall-title">{movie.clean_title}</p>
-        <p className="wall-year">{movie.year || "—"}</p>
-      </div>
-    </motion.button>
-  );
+function pickImage(movie) {
+  return movie?.backdrop_url || movie?.poster_url || null;
 }
 
 export default function App() {
-  const [selectedMovie, setSelectedMovie] = useState(null);
   const [featured, setFeatured] = useState([]);
-  const [loadingFeatured, setLoadingFeatured] = useState(true);
+  const [activeAccordion, setActiveAccordion] = useState(0);
+  const [selectedMovie, setSelectedMovie] = useState(null);
   const [querySeed, setQuerySeed] = useState("");
+
+  const searchRef = useRef(null);
+  const featuredRef = useRef(null);
+  const showingRef = useRef(null);
 
   useEffect(() => {
     let active = true;
-    setLoadingFeatured(true);
     fetchFeatured(12)
       .then((items) => {
         if (active) setFeatured(items);
       })
       .catch(() => {
         if (active) setFeatured([]);
-      })
-      .finally(() => {
-        if (active) setLoadingFeatured(false);
       });
     return () => {
       active = false;
     };
   }, []);
 
+  const heroMovie = featured[0] || null;
+  const spotlightMovie = featured[1] || featured[0] || null;
+  const statementMovie = featured[2] || featured[0] || null;
+  const showingMovies = featured.slice(3, 8).length === 5 ? featured.slice(3, 8) : featured.slice(0, 5);
+  const footerMovie = featured[8] || featured[0] || null;
+
+  function scrollToSection(target) {
+    if (target === "top") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (target === "search") {
+      searchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => {
+        document.getElementById("movie-search")?.focus();
+      }, 450);
+    } else if (target === "featured") {
+      featuredRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (target === "showing") {
+      showingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function handleSelectMovie(movie) {
+    setSelectedMovie(movie);
+    if (movie) setQuerySeed(movie.clean_title);
+    else setQuerySeed("");
+  }
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="app-shell">
-        <header className="masthead">
-          <button
-            type="button"
-            className="wordmark"
-            onClick={() => {
-              setSelectedMovie(null);
-              setQuerySeed("");
-            }}
-          >
-            <span className="wordmark-dot" aria-hidden="true" />
-            Reel Index
-          </button>
-          <span className="masthead-meta">9,742 Films · MovieLens Archive</span>
-        </header>
+      <Navbar onNavigate={scrollToSection} />
 
-        <section className="hero-section">
-          <motion.p
-            className="hero-kicker"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-          >
-            Editorial Film Recommender
-          </motion.p>
-          <motion.h1
-            className="hero-title"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, delay: 0.05 }}
-          >
-            Movies worth watching next.
-          </motion.h1>
-          <motion.p
-            className="hero-subtitle"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-          >
-            Pick a film you already love — we match themes, tags, and viewer taste
-            using content, collaborative, and hybrid models.
-          </motion.p>
-
-          <SearchBar
-            initialQuery={querySeed}
-            onSelect={(movie) => {
-              setSelectedMovie(movie);
-              if (movie) setQuerySeed(movie.clean_title);
-              else setQuerySeed("");
-            }}
-          />
-
-          {selectedMovie && (
-            <motion.div
-              className="selection-preview"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-            >
-              <div>
-                <p className="selection-preview-title">
-                  {selectedMovie.clean_title}
-                  {selectedMovie.year ? ` (${selectedMovie.year})` : ""}
-                </p>
-                <p className="selection-preview-meta">
-                  {(selectedMovie.genres || []).join(" · ")} — Ready to build the full
-                  backdrop &amp; recommendations screen next once you approve this home page.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="text-action"
-                onClick={() => {
-                  setSelectedMovie(null);
-                  setQuerySeed("");
-                }}
-              >
-                Clear
-              </button>
-            </motion.div>
-          )}
-        </section>
-
-        <section className="featured-section" aria-label="Essential picks from the archive">
-          <div className="section-bar">
-            <h2 className="section-title">From the archive</h2>
-            <span className="section-label">Top Weighted Ratings</span>
+      <main>
+        {/* BAND 1: Pitch-black Hero with full-bleed expanding cinema still */}
+        <section className="hero-band">
+          <div className="hero-media-wrap">
+            {pickImage(heroMovie) && (
+              <motion.img
+                src={pickImage(heroMovie)}
+                alt=""
+                className="hero-media-img"
+                initial={{ scale: 1.08, opacity: 0.45 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+              />
+            )}
+            <div className="hero-media-scrim" />
           </div>
 
-          <div className="poster-wall">
-            {loadingFeatured
-              ? Array.from({ length: 12 }).map((_, idx) => (
-                  <div key={idx} className="wall-card" aria-hidden="true">
-                    <div className="wall-poster shimmer" />
-                    <div
-                      className="shimmer"
-                      style={{ height: 12, width: "78%", borderRadius: 3 }}
-                    />
-                    <div
-                      className="shimmer"
-                      style={{ height: 10, width: "36%", borderRadius: 3 }}
-                    />
+          <motion.div
+            className="hero-top"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <h1 className="display-wide">
+              Stories
+              <br />
+              Worth
+            </h1>
+          </motion.div>
+
+          <motion.div
+            className="hero-mid-note"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.35 }}
+          >
+            <p>
+              A home for thoughtful cinema, sharp matches, and films that stay
+              with you long after the first frame.
+            </p>
+          </motion.div>
+
+          <div className="hero-bottom">
+            <motion.div
+              className="edge-row"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <span className="display-wide hero-bottom-big">Staying</span>
+              <span className="display-wide hero-bottom-big">For.</span>
+            </motion.div>
+
+            <button
+              type="button"
+              className="hero-cta-row"
+              onClick={() => scrollToSection("search")}
+            >
+              <span className="display-wide hero-cta-label">Explore Films</span>
+              <span className="hero-cta-arrow" aria-hidden="true">
+                →
+              </span>
+            </button>
+          </div>
+        </section>
+
+        {/* BAND 2: Cream — FEATURED FIIILMS + Poster Autocomplete Search */}
+        <section className="cream-band" ref={featuredRef}>
+          <div className="edge-row cream-header">
+            <h2 className="display-wide">Featured</h2>
+            <span className="display-wide" aria-hidden="true">
+              Fiiilms
+            </span>
+          </div>
+
+          <div className="search-stage" ref={searchRef}>
+            <SearchBar initialQuery={querySeed} onSelect={handleSelectMovie} />
+            {selectedMovie && (
+              <p
+                style={{
+                  margin: "0.75rem 0 0",
+                  fontSize: "0.84rem",
+                  color: "rgba(10,10,10,0.72)",
+                }}
+              >
+                Selected: <strong>{selectedMovie.clean_title}</strong>
+                {selectedMovie.year ? ` (${selectedMovie.year})` : ""} ·{" "}
+                {(selectedMovie.genres || []).join(", ")}
+              </p>
+            )}
+          </div>
+
+          <div className="spotlight-wrap">
+            {spotlightMovie ? (
+              <>
+                <p className="spotlight-meta">
+                  {spotlightMovie.year || "—"} ·{" "}
+                  {(spotlightMovie.genres || []).slice(0, 2).join(", ")}
+                </p>
+                <button
+                  type="button"
+                  className="spotlight-card"
+                  onClick={() => handleSelectMovie(spotlightMovie)}
+                >
+                  <div className="spotlight-frame">
+                    {pickImage(spotlightMovie) ? (
+                      <img
+                        src={pickImage(spotlightMovie)}
+                        alt={`${spotlightMovie.clean_title} still`}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="shimmer-dark" style={{ width: "100%", height: "100%" }} />
+                    )}
                   </div>
-                ))
-              : featured.map((movie, idx) => (
-                  <PosterWallCard
-                    key={movie.movieId}
-                    movie={movie}
-                    index={idx}
-                    onSelect={(m) => {
-                      setSelectedMovie(m);
-                      setQuerySeed(m.clean_title);
-                    }}
+                  <h3 className="display-wide spotlight-title">
+                    {spotlightMovie.clean_title}
+                  </h3>
+                </button>
+              </>
+            ) : (
+              <div className="spotlight-frame shimmer-light" aria-hidden="true" />
+            )}
+          </div>
+        </section>
+
+        {/* BAND 3: Black Statement — FILMS THAT LEAVE A TRACE. */}
+        <section className="statement-band">
+          <div className="statement-still">
+            {pickImage(statementMovie) ? (
+              <motion.img
+                src={pickImage(statementMovie)}
+                alt={statementMovie ? `${statementMovie.clean_title} still` : ""}
+                initial={{ scale: 1.06 }}
+                whileInView={{ scale: 1 }}
+                viewport={{ once: true, amount: 0.4 }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              />
+            ) : (
+              <div className="shimmer-dark" style={{ width: "100%", height: "100%" }} />
+            )}
+          </div>
+          <h2 className="display-wide statement-title">
+            Films That
+            <br />
+            Leave A Trace.
+          </h2>
+        </section>
+
+        {/* BAND 4: Cream — NOOOW SHOWING Interactive 5-Panel Accordion */}
+        <section className="showing-band" ref={showingRef}>
+          <div className="edge-row showing-header">
+            <h2 className="display-wide">Nooow</h2>
+            <span className="display-wide" aria-hidden="true">
+              Showing
+            </span>
+          </div>
+
+          <div className="accordion-rail">
+            {showingMovies.length > 0
+              ? showingMovies.map((movie, idx) => {
+                  const isExpanded = activeAccordion === idx;
+                  return (
+                    <button
+                      key={movie.movieId}
+                      type="button"
+                      className={`acc-panel ${isExpanded ? "expanded" : ""}`}
+                      onMouseEnter={() => setActiveAccordion(idx)}
+                      onFocus={() => setActiveAccordion(idx)}
+                      onClick={() => {
+                        setActiveAccordion(idx);
+                        handleSelectMovie(movie);
+                      }}
+                    >
+                      {pickImage(movie) && (
+                        <img
+                          src={pickImage(movie)}
+                          alt={`${movie.clean_title} still`}
+                          loading="lazy"
+                        />
+                      )}
+                      <div className="acc-scrim" />
+                      <span className="acc-num">{idx + 1}.</span>
+                      <span className="acc-vertical-title">{movie.clean_title}</span>
+                      <div className="acc-caption">
+                        <p className="acc-title">{movie.clean_title}</p>
+                        <p className="acc-meta">
+                          {(movie.genres || []).slice(0, 2).join(", ")} · {movie.year || "—"}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              : Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`acc-panel shimmer-light ${idx === 0 ? "expanded" : ""}`}
+                    aria-hidden="true"
                   />
                 ))}
           </div>
-        </section>
 
-        <footer className="app-footer">
-          <p>MovieLens ml-latest-small · Content, Collaborative &amp; Hybrid</p>
-          <p>
-            Posters by{" "}
-            <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
-              TMDB
-            </a>
-            . Not endorsed or certified by TMDB.
-          </p>
-        </footer>
-      </div>
+          <button
+            type="button"
+            className="showing-footer-link"
+            onClick={() => scrollToSection("search")}
+          >
+            Explore all films <span aria-hidden="true">→</span>
+          </button>
+        </section>
+      </main>
+
+      {/* BAND 5: Black Footer */}
+      <footer className="qh-footer">
+        {pickImage(footerMovie) && (
+          <img
+            src={pickImage(footerMovie)}
+            alt=""
+            className="qh-footer-bg"
+            loading="lazy"
+          />
+        )}
+
+        <div className="qh-footer-content">
+          <div>
+            <p className="footer-block-label">(Models)</p>
+            <p className="footer-block-links">
+              Content TF-IDF · Collaborative Item-KNN · Tunable Hybrid
+            </p>
+          </div>
+          <div>
+            <p className="footer-block-label">(Attribution)</p>
+            <p className="footer-block-links">
+              MovieLens ml-latest-small · Posters &amp; stills by{" "}
+              <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+                TMDB
+              </a>
+            </p>
+          </div>
+        </div>
+
+        <div className="qh-footer-bottom">
+          <span>Quiet Frame 2026</span>
+          <span>Not endorsed or certified by TMDB</span>
+          <span>9,742 Films Indexed</span>
+        </div>
+      </footer>
     </MotionConfig>
   );
 }

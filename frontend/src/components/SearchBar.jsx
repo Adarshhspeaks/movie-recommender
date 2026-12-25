@@ -172,15 +172,15 @@ export default function SearchBar({ onSelect, initialQuery = "" }) {
               suggestions.length === 0 &&
               Array.from({ length: 3 }).map((_, idx) => (
                 <li key={idx} className="suggestion-item" aria-hidden="true">
-                  <div className="skeleton-thumb shimmer" />
+                  <div className="skeleton-thumb shimmer-light" />
                   <div className="suggestion-meta">
                     <div
-                      className="shimmer"
-                      style={{ height: 16, width: "60%", borderRadius: 2 }}
+                      className="shimmer-light"
+                      style={{ height: 14, width: "60%", borderRadius: 2 }}
                     />
                     <div
-                      className="shimmer"
-                      style={{ height: 11, width: "38%", borderRadius: 2, marginTop: 4 }}
+                      className="shimmer-light"
+                      style={{ height: 10, width: "38%", borderRadius: 2, marginTop: 4 }}
                     />
                   </div>
                 </li>
