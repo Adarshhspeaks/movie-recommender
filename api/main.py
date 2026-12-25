@@ -90,19 +90,12 @@ def search_movies(
         subset["_rank"] = subset["clean_title"].str.lower().map(lower_order)
         subset = subset.sort_values(["_rank", "year"], ascending=[True, False]).head(limit)
 
-    results = []
-    for row in subset.itertuples(index=False):
-        mid = int(row.movieId)
-        results.append(
-            {
-                "movieId": mid,
-                "title": row.title,
-                "clean_title": row.clean_title,
-                "year": int(row.year) if pd.notna(row.year) else None,
-                "genres": list(row.genres_list),
-                "tmdbId": tmdb_links.get(mid),
-            }
-        )
+    poster_cache: PosterCache = request.app.state.poster_cache
+    tmdb_api_key: str | None = request.app.state.tmdb_api_key
+    results = [
+        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
+        for row in subset.itertuples(index=False)
+    ]
     return {"query": query, "results": results}
 
 
