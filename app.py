@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from src.collaborative import load_collaborative_model, recommend_similar_movies
-from src.content import load_content_model, recommend_similar
+from src.content import MovieNotFoundError, load_content_model, recommend_similar
 from src.hybrid import recommend_hybrid
 from src.tmdb import fetch_poster_url, load_tmdb_links
 
@@ -88,13 +88,33 @@ def render_results(
                     st.caption(f"Score: `{row.score:.3f}`")
 
 
+def render_attribution() -> None:
+    """Show required TMDB API attribution in the app footer."""
+    st.divider()
+    st.caption(
+        "Movie posters powered by TMDB. "
+        "This product uses the TMDB API but is not endorsed or certified by TMDB."
+    )
+
+
 def main():
     st.title("Movie Recommender")
     st.write(
         "Discover similar movies using content-based, collaborative, and hybrid "
         "recommendations built on the MovieLens dataset."
     )
-    content_model, collab_model, tmdb_links = get_models()
+    try:
+        content_model, collab_model, tmdb_links = get_models()
+    except FileNotFoundError as exc:
+        st.error(
+            f"Required dataset or model file not found: {exc}. "
+            "Run `python -m src.download_data` and rebuild the models first."
+        )
+        st.stop()
+    except Exception as exc:
+        st.error(f"Could not load recommendation models: {exc}")
+        st.stop()
+
     movies = content_model["movies"]
     tmdb_api_key = get_tmdb_api_key()
 
@@ -125,6 +145,10 @@ def main():
             default=[],
             placeholder="All genres",
         )
+        if not tmdb_api_key:
+            st.caption(
+                "Add `TMDB_API_KEY` to `.streamlit/secrets.toml` to enable movie posters."
+            )
 
     options = build_movie_options(movies)
     selected_label = st.selectbox(
@@ -137,36 +161,59 @@ def main():
         movie_id = options[selected_label]
         selected_title = movies.loc[movies["movieId"] == movie_id, "clean_title"].iloc[0]
         fetch_n = 100 if selected_genres else 10
-        if model_choice == "Content (TF-IDF)":
-            recs = recommend_similar(
-                selected_title,
-                movies,
-                content_model["similarity_matrix"],
-                top_n=fetch_n,
-                title_index=content_model["title_index"],
-                movie_id=movie_id,
-            )
-        elif model_choice == "Collaborative (Item-KNN)":
-            recs = recommend_similar_movies(
-                movie_id,
-                collab_model["knn"],
-                collab_model["movie_ids"],
-                movies,
-                top_n=fetch_n,
-            )
-        else:
-            recs = recommend_hybrid(
-                selected_title,
-                movies,
-                content_model,
-                collab_model,
-                content_weight=content_weight,
-                top_n=fetch_n,
-                movie_id=movie_id,
-            )
+        try:
+            if model_choice == "Content (TF-IDF)":
+                recs = recommend_similar(
+                    selected_title,
+                    movies,
+                    content_model["similarity_matrix"],
+                    top_n=fetch_n,
+                    title_index=content_model["title_index"],
+                    movie_id=movie_id,
+                )
+            elif model_choice == "Collaborative (Item-KNN)":
+                recs = recommend_similar_movies(
+                    movie_id,
+                    collab_model["knn"],
+                    collab_model["movie_ids"],
+                    movies,
+                    top_n=fetch_n,
+                )
+                if recs.empty:
+                    st.warning(
+                        f"'{selected_label}' does not have enough ratings for collaborative "
+                        "filtering yet. Showing top-rated popular movies instead."
+                    )
+                    recs = collab_model["weighted_ratings"].head(fetch_n).copy()
+                    recs["score"] = recs["weighted_rating"]
+            else:
+                recs = recommend_hybrid(
+                    selected_title,
+                    movies,
+                    content_model,
+                    collab_model,
+                    content_weight=content_weight,
+                    top_n=fetch_n,
+                    movie_id=movie_id,
+                )
+        except MovieNotFoundError as exc:
+            st.error(str(exc))
+            render_attribution()
+            return
+
         recs = filter_by_genres(recs, selected_genres).head(10)
         st.subheader(f"Recommendations for {selected_label}")
-        render_results(recs, tmdb_links=tmdb_links, tmdb_api_key=tmdb_api_key)
+        if recs.empty and selected_genres:
+            st.info(
+                "No recommendations match the selected genre filter. "
+                "Try removing a genre or switching models."
+            )
+        else:
+            render_results(recs, tmdb_links=tmdb_links, tmdb_api_key=tmdb_api_key)
+    else:
+        st.info("Select a movie above to get personalized recommendations.")
+
+    render_attribution()
 
 
 if __name__ == "__main__":
