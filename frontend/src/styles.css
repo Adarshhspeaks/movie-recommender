@@ -818,7 +818,7 @@ a {
 
 @media (max-width: 560px) {
   .qh-nav {
-    padding: 1rem;
+    padding: 0 1rem;
   }
 
   .hero-band,
@@ -832,6 +832,67 @@ a {
 
   .edge-row {
     flex-wrap: wrap;
+  }
+
+  .qh-footer-bottom {
+    flex-direction: column;
+    text-align: center;
+    gap: 0.55rem;
+  }
+}
+
+@media (max-width: 440px) {
+  .qh-nav {
+    padding: 0 0.85rem;
+  }
+
+  .qh-brand {
+    font-size: 0.78rem;
+  }
+
+  .qh-nav-right {
+    gap: 0.8rem;
+    font-size: 0.75rem;
+  }
+
+  .hero-top h1 {
+    font-size: clamp(1.85rem, 9vw, 2.4rem);
+  }
+
+  .hero-bottom-big {
+    font-size: clamp(1.7rem, 8vw, 2.2rem);
+  }
+
+  .hero-cta-label {
+    font-size: clamp(1.05rem, 5.6vw, 1.35rem);
+  }
+
+  .cream-header,
+  .showing-header {
+    font-size: clamp(1.4rem, 6.8vw, 1.8rem);
+  }
+
+  .statement-title {
+    font-size: clamp(1.5rem, 7.2vw, 2rem);
+  }
+
+  .detail-title {
+    font-size: clamp(1.45rem, 7vw, 2rem);
+  }
+
+  .detail-controls-bar {
+    gap: 1.15rem;
+  }
+
+  .detail-slider-block {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .mono-seg-btn {
+    padding: 0.5rem 0.25rem;
+    font-size: 0.68rem;
   }
 }
 
