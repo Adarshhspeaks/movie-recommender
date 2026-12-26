@@ -319,7 +319,13 @@ export default function App() {
 
         <div className="qh-footer-bottom">
           <span>Quiet Frame 2026</span>
-          <span>Not endorsed or certified by TMDB</span>
+          <span>
+            This product uses the{" "}
+            <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+              TMDB API
+            </a>{" "}
+            but is not endorsed or certified by TMDB.
+          </span>
           <span>9,742 Films Indexed</span>
         </div>
       </footer>
