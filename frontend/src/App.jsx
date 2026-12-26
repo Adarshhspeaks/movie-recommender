@@ -151,13 +151,11 @@ export default function App() {
               </div>
             </section>
 
-            {/* BAND 2: Cream — FEATURED FIIILMS + Poster Autocomplete Search */}
+            {/* BAND 2: Cream — FEATURED FILMS + Poster Autocomplete Search */}
             <section className="cream-band" ref={featuredRef}>
               <div className="edge-row cream-header">
                 <h2 className="display-wide">Featured</h2>
-                <span className="display-wide" aria-hidden="true">
-                  Fiiilms
-                </span>
+                <span className="display-wide">Films</span>
               </div>
 
               <div className="search-stage" ref={searchRef}>
@@ -222,13 +220,11 @@ export default function App() {
               </h2>
             </section>
 
-            {/* BAND 4: Cream — NOOOW SHOWING Interactive 5-Panel Accordion */}
+            {/* BAND 4: Cream — NOW SHOWING Interactive 5-Panel Accordion */}
             <section className="showing-band" ref={showingRef}>
               <div className="edge-row showing-header">
-                <h2 className="display-wide">Nooow</h2>
-                <span className="display-wide" aria-hidden="true">
-                  Showing
-                </span>
+                <h2 className="display-wide">Now</h2>
+                <span className="display-wide">Showing</span>
               </div>
 
               <div className="accordion-rail">
