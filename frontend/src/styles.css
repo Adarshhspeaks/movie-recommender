@@ -9,6 +9,7 @@
   --line-light: rgba(10, 10, 10, 0.16);
   --font-display: "Syncopate", "Arial Black", sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --nav-h: 58px;
 }
 
 * {
@@ -17,6 +18,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--nav-h) + 12px);
 }
 
 html,
@@ -58,7 +60,7 @@ a {
 }
 
 /* =========================================================
-   FIXED MIX-BLEND NAVBAR (Matches Quiet House reference)
+   FIXED NAVBAR (Solid/blurred surface so content never overlaps)
    ========================================================= */
 .qh-nav {
   position: fixed;
@@ -66,17 +68,16 @@ a {
   left: 0;
   right: 0;
   z-index: 100;
+  height: var(--nav-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.15rem 1.75rem;
+  padding: 0 1.75rem;
   color: var(--white);
-  mix-blend-mode: difference;
-  pointer-events: none;
-}
-
-.qh-nav > * {
-  pointer-events: auto;
+  background: rgba(0, 0, 0, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .qh-brand {
@@ -192,7 +193,7 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 4.5rem 1.75rem 1.75rem;
+  padding: calc(var(--nav-h) + 1.5rem) 1.75rem 1.75rem;
   overflow: hidden;
 }
 
@@ -302,6 +303,7 @@ a {
   background: var(--cream);
   color: var(--ink);
   padding: 3.5rem 1.75rem 5rem;
+  scroll-margin-top: var(--nav-h);
 }
 
 .cream-header {
@@ -555,6 +557,7 @@ a {
   background: var(--cream);
   color: var(--ink);
   padding: 5.5rem 1.75rem 2.5rem;
+  scroll-margin-top: var(--nav-h);
 }
 
 .showing-header {
@@ -870,7 +873,7 @@ a {
 .detail-hero-inner {
   position: relative;
   z-index: 2;
-  padding: 6rem 1.75rem 2.75rem;
+  padding: calc(var(--nav-h) + 2rem) 1.75rem 2.75rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -880,6 +883,7 @@ a {
 
 .detail-back {
   align-self: flex-start;
+  scroll-margin-top: calc(var(--nav-h) + 16px);
   background: none;
   border: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.45);
@@ -924,6 +928,7 @@ a {
   gap: 1.5rem 2.5rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid var(--line-light);
+  scroll-margin-top: calc(var(--nav-h) + 16px);
 }
 
 .detail-control-block {
