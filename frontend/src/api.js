@@ -1,8 +1,8 @@
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
-export async function searchMovies(query, limit = 8) {
+export async function searchMovies(query, limit = 8, signal) {
   const params = new URLSearchParams({ q: query, limit: String(limit) });
-  const res = await fetch(`${API_BASE}/movies?${params}`);
+  const res = await fetch(`${API_BASE}/movies?${params}`, { signal });
   if (!res.ok) {
     throw new Error("Could not search movies right now.");
   }

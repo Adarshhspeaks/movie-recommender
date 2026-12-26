@@ -29,6 +29,7 @@ export default function SearchBar({ onSelect, initialQuery = "" }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [loading, setLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const containerRef = useRef(null);
 
@@ -41,28 +42,42 @@ export default function SearchBar({ onSelect, initialQuery = "" }) {
     if (!trimmed) {
       setSuggestions([]);
       setSearchError(null);
+      setLoading(false);
+      setHasSearched(false);
       setOpen(false);
       return;
     }
 
+    const controller = new AbortController();
+    setLoading(true);
+    setSearchError(null);
+    setHasSearched(false);
+
     const timer = setTimeout(async () => {
-      setLoading(true);
-      setSearchError(null);
       try {
-        const results = await searchMovies(trimmed, 7);
+        const results = await searchMovies(trimmed, 7, controller.signal);
+        if (controller.signal.aborted) return;
         setSuggestions(results);
         setActiveIndex(-1);
+        setHasSearched(true);
         setOpen(true);
-      } catch {
+      } catch (err) {
+        if (err?.name === "AbortError" || controller.signal.aborted) return;
         setSuggestions([]);
+        setHasSearched(true);
         setSearchError("Unable to reach the film catalogue right now.");
         setOpen(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-    }, 220);
+    }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   useEffect(() => {
@@ -169,7 +184,6 @@ export default function SearchBar({ onSelect, initialQuery = "" }) {
             transition={{ duration: 0.16, ease: "easeOut" }}
           >
             {loading &&
-              suggestions.length === 0 &&
               Array.from({ length: 3 }).map((_, idx) => (
                 <li key={idx} className="suggestion-item" aria-hidden="true">
                   <div className="skeleton-thumb shimmer-light" />
@@ -190,13 +204,14 @@ export default function SearchBar({ onSelect, initialQuery = "" }) {
               <li className="suggestion-empty">{searchError}</li>
             )}
 
-            {!loading && !searchError && suggestions.length === 0 && (
+            {!loading && hasSearched && !searchError && suggestions.length === 0 && (
               <li className="suggestion-empty">
                 No films found for &ldquo;{query.trim()}&rdquo;.
               </li>
             )}
 
-            {!searchError &&
+            {!loading &&
+              !searchError &&
               suggestions.map((movie, idx) => (
                 <li
                   key={movie.movieId}
