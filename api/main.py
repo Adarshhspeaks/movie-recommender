@@ -1,4 +1,5 @@
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -8,15 +9,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.posters import PosterCache
 from api.settings import get_tmdb_api_key
-from src.bootstrap import ensure_data_and_models
+from src.bootstrap import CONTENT_MODEL_PATH, ensure_data_and_models
 from src.collaborative import load_collaborative_model, recommend_similar_movies
 from src.content import (
+    build_content_model,
     load_content_model,
     lookup_movie,
     recommend_similar,
+    save_content_model,
     search_titles,
 )
-from src.fetch_tmdb_catalog import INDIAN_LANGUAGES
+from src.data import TMDB_CATALOG_PATH, prepare_catalog
+from src.fetch_tmdb_catalog import INDIAN_LANGUAGES, fetch_tmdb_quick_catalog
 from src.hybrid import recommend_hybrid
 from src.tmdb import TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, load_tmdb_links
 
@@ -32,19 +36,10 @@ LANGUAGE_LABELS = {
 }
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    ensure_data_and_models()
-    content_model = load_content_model(with_similarity=False)
-    collab_model = load_collaborative_model()
+def _apply_catalog_state(app: FastAPI, content_model: dict) -> None:
     movies = content_model["movies"]
-
     app.state.content_model = content_model
-    app.state.collab_model = collab_model
     app.state.movies = movies
-    app.state.tmdb_links = load_tmdb_links()
-    app.state.tmdb_api_key = get_tmdb_api_key()
-    app.state.poster_cache = PosterCache()
     app.state.genres = sorted({g for gs in movies["genres_list"] for g in gs})
     if "language" in movies.columns:
         langs = sorted(
@@ -62,6 +57,42 @@ async def lifespan(app: FastAPI):
         "min": int(valid_years.min()) if not valid_years.empty else 1902,
         "max": int(valid_years.max()) if not valid_years.empty else 2026,
     }
+
+
+def _expand_catalog_in_background(app: FastAPI) -> None:
+    """Fetch expanded TMDB catalog after port bind so Render deploys never time out."""
+    try:
+        fetched = fetch_tmdb_quick_catalog(
+            api_key=app.state.tmdb_api_key,
+            output_path=TMDB_CATALOG_PATH,
+            max_films=3000,
+        )
+        if fetched.empty:
+            return
+        catalog = prepare_catalog(tmdb_path=TMDB_CATALOG_PATH)
+        content_model = build_content_model(catalog)
+        save_content_model(content_model, path=CONTENT_MODEL_PATH)
+        _apply_catalog_state(app, content_model)
+    except Exception:
+        # Keep serving MovieLens gracefully if TMDB expansion fails
+        return
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_data_and_models(fetch_tmdb=False)
+    content_model = load_content_model(with_similarity=False)
+    collab_model = load_collaborative_model()
+
+    app.state.collab_model = collab_model
+    app.state.tmdb_links = load_tmdb_links()
+    app.state.tmdb_api_key = get_tmdb_api_key()
+    app.state.poster_cache = PosterCache()
+    _apply_catalog_state(app, content_model)
+
+    if app.state.tmdb_api_key and not TMDB_CATALOG_PATH.exists():
+        worker = threading.Thread(target=_expand_catalog_in_background, args=(app,), daemon=True)
+        worker.start()
     yield
 
 
@@ -318,7 +349,7 @@ def _serialize_movies_parallel(
     poster_cache: PosterCache | None = None,
     tmdb_api_key: str | None = None,
     reasons: list[str | None] | None = None,
-    max_workers: int = 8,
+    max_workers: int = 4,
 ) -> list[dict]:
     """Serialize movie rows in parallel so uncached TMDB lookups don't block serially."""
     if not rows:

@@ -327,7 +327,7 @@ def fetch_tmdb_quick_catalog(
     output_path: Path = TMDB_CATALOG_PATH,
     max_films: int = 3000,
     today_iso: str | None = None,
-    max_workers: int = 8,
+    max_workers: int = 4,
 ) -> pd.DataFrame:
     """Fast first-run TMDB /discover/movie fetcher for cloud deploys (e.g. Render).
 

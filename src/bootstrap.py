@@ -16,15 +16,16 @@ def ensure_data_and_models(
     content_path: Path = CONTENT_MODEL_PATH,
     collab_path: Path = COLLAB_MODEL_PATH,
     tmdb_catalog_path: Path = TMDB_CATALOG_PATH,
+    fetch_tmdb: bool = True,
 ) -> None:
-    """Download MovieLens data, expand with TMDB if available, and build missing models."""
+    """Download MovieLens data, expand with TMDB if enabled, and build missing models."""
     if not raw_dir.exists():
         download_data()
 
     need_content = not Path(content_path).exists()
     need_collab = not Path(collab_path).exists()
 
-    if not Path(tmdb_catalog_path).exists():
+    if fetch_tmdb and not Path(tmdb_catalog_path).exists():
         fetched = fetch_tmdb_quick_catalog(output_path=tmdb_catalog_path, max_films=3000)
         if not fetched.empty:
             need_content = True
