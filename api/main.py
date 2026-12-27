@@ -1,4 +1,5 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import pandas as pd
@@ -171,10 +172,12 @@ def list_featured(
 
     top = collab_model["weighted_ratings"].head(limit).copy()
     top["score"] = top["weighted_rating"]
-    results = [
-        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
-        for row in top.itertuples(index=False)
-    ]
+    results = _serialize_movies_parallel(
+        list(top.itertuples(index=False)),
+        tmdb_links,
+        poster_cache,
+        tmdb_api_key,
+    )
     return {"results": results}
 
 
@@ -224,10 +227,12 @@ def search_movies(
 
     poster_cache: PosterCache = request.app.state.poster_cache
     tmdb_api_key: str | None = request.app.state.tmdb_api_key
-    results = [
-        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
-        for row in subset.itertuples(index=False)
-    ]
+    results = _serialize_movies_parallel(
+        list(subset.itertuples(index=False)),
+        tmdb_links,
+        poster_cache,
+        tmdb_api_key,
+    )
     return {"query": query, "results": results}
 
 
@@ -305,6 +310,31 @@ def _serialize_movie(
     if reason is not None:
         payload["reason"] = reason
     return payload
+
+
+def _serialize_movies_parallel(
+    rows: list,
+    tmdb_links: dict[int, int],
+    poster_cache: PosterCache | None = None,
+    tmdb_api_key: str | None = None,
+    reasons: list[str | None] | None = None,
+    max_workers: int = 8,
+) -> list[dict]:
+    """Serialize movie rows in parallel so uncached TMDB lookups don't block serially."""
+    if not rows:
+        return []
+    reason_list = reasons if reasons is not None else [None] * len(rows)
+    if not poster_cache or not tmdb_api_key or len(rows) == 1:
+        return [
+            _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key, reason=rsn)
+            for row, rsn in zip(rows, reason_list)
+        ]
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(rows))) as pool:
+        futures = [
+            pool.submit(_serialize_movie, row, tmdb_links, poster_cache, tmdb_api_key, rsn)
+            for row, rsn in zip(rows, reason_list)
+        ]
+        return [fut.result() for fut in futures]
 
 
 @app.get("/recommendations")
@@ -411,6 +441,11 @@ def get_recommendations(
         recs = _apply_metadata_filters(recs, language=language, min_year=min_year, max_year=max_year).reset_index(drop=True)
 
     recs = recs.head(limit)
+    rec_rows = list(recs.itertuples(index=False))
+    rec_reasons = [
+        _build_reason(target_row, r, effective_model, used_fallback=used_fallback)
+        for r in rec_rows
+    ]
     return {
         "movie": _serialize_movie(
             target_row,
@@ -427,14 +462,11 @@ def get_recommendations(
         "content_only": content_only,
         "notice": notice,
         "fallback": used_fallback,
-        "results": [
-            _serialize_movie(
-                r,
-                tmdb_links,
-                request.app.state.poster_cache,
-                request.app.state.tmdb_api_key,
-                reason=_build_reason(target_row, r, effective_model, used_fallback=used_fallback),
-            )
-            for r in recs.itertuples(index=False)
-        ],
+        "results": _serialize_movies_parallel(
+            rec_rows,
+            tmdb_links,
+            request.app.state.poster_cache,
+            request.app.state.tmdb_api_key,
+            reasons=rec_reasons,
+        ),
     }

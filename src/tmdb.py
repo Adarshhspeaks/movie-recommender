@@ -6,8 +6,8 @@ import requests
 from src.config import RAW_DIR
 
 TMDB_API_BASE = "https://api.themoviedb.org/3"
-TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w780"
-TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/original"
+TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500"
+TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280"
 
 
 def load_tmdb_links(path: Path = RAW_DIR / "links.csv") -> dict[int, int]:

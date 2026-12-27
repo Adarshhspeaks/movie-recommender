@@ -29,6 +29,7 @@ function RecCard({ movie, index, onSelect }) {
             src={movie.poster_url}
             alt={`${movie.clean_title} poster`}
             loading="lazy"
+            decoding="async"
             onError={() => setFailed(true)}
           />
         ) : (
@@ -158,6 +159,8 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
             src={backdropSrc}
             alt=""
             className="detail-backdrop-img"
+            fetchPriority="high"
+            decoding="async"
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           />
         )}

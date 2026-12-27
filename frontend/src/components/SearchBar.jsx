@@ -12,6 +12,7 @@ function PosterThumb({ movie }) {
           src={movie.poster_url}
           alt=""
           loading="lazy"
+          decoding="async"
           onError={() => setFailed(true)}
         />
       ) : (

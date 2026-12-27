@@ -20,6 +20,7 @@ function ShelfCard({ movie, onSelect }) {
             src={movie.poster_url}
             alt={`${movie.clean_title} poster`}
             loading="lazy"
+            decoding="async"
             onError={() => setFailed(true)}
           />
         ) : (
@@ -140,6 +141,8 @@ export default function App() {
                     src={pickImage(heroMovie)}
                     alt=""
                     className="hero-media-img"
+                    fetchPriority="high"
+                    decoding="async"
                     initial={{ scale: 1.08, opacity: 0.45 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
@@ -227,6 +230,7 @@ export default function App() {
                             src={pickImage(spotlightMovie)}
                             alt={`${spotlightMovie.clean_title} still`}
                             loading="lazy"
+                            decoding="async"
                           />
                         ) : (
                           <div className="shimmer-dark" style={{ width: "100%", height: "100%" }} />
@@ -250,6 +254,8 @@ export default function App() {
                   <motion.img
                     src={pickImage(statementMovie)}
                     alt={statementMovie ? `${statementMovie.clean_title} still` : ""}
+                    loading="lazy"
+                    decoding="async"
                     initial={{ scale: 1.06 }}
                     whileInView={{ scale: 1 }}
                     viewport={{ once: true, amount: 0.4 }}
@@ -298,6 +304,7 @@ export default function App() {
                               src={pickImage(movie)}
                               alt={`${movie.clean_title} still`}
                               loading="lazy"
+                              decoding="async"
                             />
                           )}
                           <div className="acc-scrim" />
@@ -372,6 +379,7 @@ export default function App() {
             alt=""
             className="qh-footer-bg"
             loading="lazy"
+            decoding="async"
           />
         )}
 
