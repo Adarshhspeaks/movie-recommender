@@ -25,11 +25,18 @@ export default function Navbar({ onNavigate }) {
   return (
     <header className="qh-nav">
       <button type="button" className="qh-brand" onClick={() => go("top")}>
-        <span className="qh-brand-bars" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 64 64"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect x="8" y="12" width="48" height="40" rx="4" stroke="currentColor" strokeWidth="5" />
+          <line x1="19" y1="12" x2="19" y2="52" stroke="currentColor" strokeWidth="3.5" />
+          <line x1="45" y1="12" x2="45" y2="52" stroke="currentColor" strokeWidth="3.5" />
+          <rect x="25" y="25" width="14" height="14" rx="1.5" fill="currentColor" />
+        </svg>
         Quiet Frame
       </button>
 
