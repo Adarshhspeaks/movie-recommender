@@ -15,8 +15,20 @@ from src.content import (
     recommend_similar,
     search_titles,
 )
+from src.fetch_tmdb_catalog import INDIAN_LANGUAGES
 from src.hybrid import recommend_hybrid
-from src.tmdb import load_tmdb_links
+from src.tmdb import TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, load_tmdb_links
+
+LANGUAGE_LABELS = {
+    "en": "English",
+    "hi": "Hindi",
+    "te": "Telugu",
+    "ta": "Tamil",
+    "ml": "Malayalam",
+    "kn": "Kannada",
+    "bn": "Bengali",
+    "or": "Odia",
+}
 
 
 @asynccontextmanager
@@ -33,6 +45,22 @@ async def lifespan(app: FastAPI):
     app.state.tmdb_api_key = get_tmdb_api_key()
     app.state.poster_cache = PosterCache()
     app.state.genres = sorted({g for gs in movies["genres_list"] for g in gs})
+    if "language" in movies.columns:
+        langs = sorted(
+            {
+                str(lang).strip().lower()
+                for lang in movies["language"].dropna()
+                if str(lang).strip()
+            }
+        )
+    else:
+        langs = []
+    app.state.languages = langs
+    valid_years = movies["year"].dropna().astype(int) if "year" in movies.columns else pd.Series(dtype=int)
+    app.state.year_range = {
+        "min": int(valid_years.min()) if not valid_years.empty else 1902,
+        "max": int(valid_years.max()) if not valid_years.empty else 2026,
+    }
     yield
 
 
@@ -69,6 +97,67 @@ def list_genres(request: Request) -> dict[str, list[str]]:
     return {"genres": request.app.state.genres}
 
 
+@app.get("/languages")
+def list_languages(request: Request) -> dict:
+    langs = [
+        {"code": code, "label": LANGUAGE_LABELS.get(code, code.upper())}
+        for code in request.app.state.languages
+    ]
+    return {"languages": langs, "year_range": request.app.state.year_range}
+
+
+@app.get("/indian-cinema")
+def list_indian_cinema(
+    request: Request,
+    limit: int = Query(12, ge=1, le=24),
+) -> dict:
+    """Return top Indian-language films from the expanded catalog."""
+    movies: pd.DataFrame = request.app.state.movies
+    tmdb_links: dict[int, int] = request.app.state.tmdb_links
+    poster_cache: PosterCache = request.app.state.poster_cache
+    tmdb_api_key: str | None = request.app.state.tmdb_api_key
+
+    if "language" not in movies.columns:
+        return {"results": []}
+    indian = movies[movies["language"].astype(str).str.lower().isin(INDIAN_LANGUAGES)].copy()
+    if indian.empty:
+        return {"results": []}
+    if "vote_count" in indian.columns:
+        indian = indian.sort_values(["vote_count", "year"], ascending=[False, False])
+    else:
+        indian = indian.sort_values("year", ascending=False)
+    results = [
+        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
+        for row in indian.head(limit).itertuples(index=False)
+    ]
+    return {"results": results}
+
+
+@app.get("/new-releases")
+def list_new_releases(
+    request: Request,
+    limit: int = Query(12, ge=1, le=24),
+) -> dict:
+    """Return top recent films (2019-present), prioritizing newest releases."""
+    movies: pd.DataFrame = request.app.state.movies
+    tmdb_links: dict[int, int] = request.app.state.tmdb_links
+    poster_cache: PosterCache = request.app.state.poster_cache
+    tmdb_api_key: str | None = request.app.state.tmdb_api_key
+
+    recent = movies[movies["year"].notna() & (movies["year"].astype("Int64") >= 2019)].copy()
+    if recent.empty:
+        return {"results": []}
+    if "vote_count" in recent.columns:
+        recent = recent.sort_values(["year", "vote_count"], ascending=[False, False])
+    else:
+        recent = recent.sort_values("year", ascending=False)
+    results = [
+        _serialize_movie(row, tmdb_links, poster_cache, tmdb_api_key)
+        for row in recent.head(limit).itertuples(index=False)
+    ]
+    return {"results": results}
+
+
 @app.get("/featured")
 def list_featured(
     request: Request,
@@ -89,13 +178,36 @@ def list_featured(
     return {"results": results}
 
 
+def _apply_metadata_filters(
+    df: pd.DataFrame,
+    language: str | None = None,
+    min_year: int | None = None,
+    max_year: int | None = None,
+) -> pd.DataFrame:
+    out = df
+    if language and language.strip() and "language" in out.columns:
+        wanted_langs = {l.strip().lower() for l in language.split(",") if l.strip()}
+        if wanted_langs:
+            out = out[out["language"].astype(str).str.lower().isin(wanted_langs)]
+    if min_year is not None and "year" in out.columns:
+        out = out[out["year"].notna() & (out["year"].astype("Int64") >= min_year)]
+    if max_year is not None and "year" in out.columns:
+        out = out[out["year"].notna() & (out["year"].astype("Int64") <= max_year)]
+    return out
+
+
 @app.get("/movies")
 def search_movies(
     request: Request,
     q: str = Query("", min_length=0, description="Movie title search query"),
+    language: str | None = Query(None, description="Comma-separated language codes (e.g. hi,en)"),
+    min_year: int | None = Query(None, ge=1900, le=2030),
+    max_year: int | None = Query(None, ge=1900, le=2030),
     limit: int = Query(10, ge=1, le=50),
 ) -> dict:
-    movies: pd.DataFrame = request.app.state.movies
+    movies: pd.DataFrame = _apply_metadata_filters(
+        request.app.state.movies, language=language, min_year=min_year, max_year=max_year
+    )
     tmdb_links: dict[int, int] = request.app.state.tmdb_links
     query = q.strip()
     if not query:
@@ -156,22 +268,38 @@ def _serialize_movie(
     reason: str | None = None,
 ) -> dict:
     mid = int(row.movieId)
-    tmdb_id = tmdb_links.get(mid)
+    row_tmdb_id = getattr(row, "tmdbId", None)
+    tmdb_id = int(row_tmdb_id) if row_tmdb_id is not None and pd.notna(row_tmdb_id) else tmdb_links.get(mid)
     score = getattr(row, "score", None)
-    images = (
-        poster_cache.get_images(tmdb_id, tmdb_api_key)
-        if poster_cache and tmdb_api_key
-        else {"poster_url": None, "backdrop_url": None}
-    )
+
+    poster_path = str(getattr(row, "poster_path", "") or "").strip()
+    backdrop_path = str(getattr(row, "backdrop_path", "") or "").strip()
+    if poster_path or backdrop_path:
+        poster_url = f"{TMDB_POSTER_BASE}{poster_path}" if poster_path else None
+        backdrop_url = f"{TMDB_BACKDROP_BASE}{backdrop_path}" if backdrop_path else None
+    elif poster_cache and tmdb_api_key:
+        images = poster_cache.get_images(tmdb_id, tmdb_api_key)
+        poster_url = images["poster_url"]
+        backdrop_url = images["backdrop_url"]
+    else:
+        poster_url = None
+        backdrop_url = None
+
+    raw_has_ratings = getattr(row, "has_ratings", True)
+    has_ratings = bool(raw_has_ratings) if pd.notna(raw_has_ratings) else True
+    language = str(getattr(row, "language", "") or "").strip().lower() or None
+
     payload = {
         "movieId": mid,
         "title": row.title,
         "clean_title": row.clean_title,
         "year": int(row.year) if pd.notna(row.year) else None,
         "genres": list(row.genres_list),
+        "language": language,
+        "has_ratings": has_ratings,
         "tmdbId": tmdb_id,
-        "poster_url": images["poster_url"],
-        "backdrop_url": images["backdrop_url"],
+        "poster_url": poster_url,
+        "backdrop_url": backdrop_url,
         "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
     }
     if reason is not None:
@@ -187,6 +315,9 @@ def get_recommendations(
     model: str = Query("hybrid", description="hybrid | content | collaborative"),
     weight: float = Query(0.3, ge=0.0, le=1.0, description="Content weight for hybrid model"),
     genres: str | None = Query(None, description="Comma-separated genres filter"),
+    language: str | None = Query(None, description="Comma-separated language codes filter"),
+    min_year: int | None = Query(None, ge=1900, le=2030),
+    max_year: int | None = Query(None, ge=1900, le=2030),
     limit: int = Query(10, ge=1, le=50),
 ) -> dict:
     movies: pd.DataFrame = request.app.state.movies
@@ -224,12 +355,22 @@ def get_recommendations(
     target_row = movies.iloc[idx]
     resolved_id = int(target_row["movieId"])
     resolved_title = str(target_row["clean_title"])
+    has_ratings = bool(target_row["has_ratings"]) if "has_ratings" in target_row and pd.notna(target_row["has_ratings"]) else True
+
+    content_only = not has_ratings
+    effective_model = "content" if content_only else model
+    notice = (
+        "Content-based only — this film has no MovieLens ratings yet."
+        if content_only
+        else None
+    )
 
     selected_genres = [g.strip() for g in (genres or "").split(",") if g.strip()]
-    fetch_n = max(limit * 5, 100) if selected_genres else limit
+    has_filters = bool(selected_genres or language or min_year is not None or max_year is not None)
+    fetch_n = max(limit * 10, 200) if has_filters else limit
     used_fallback = False
 
-    if model == "content":
+    if effective_model == "content":
         recs = recommend_similar(
             resolved_title,
             movies,
@@ -239,7 +380,7 @@ def get_recommendations(
             movie_id=resolved_id,
             tfidf_matrix=content_model.get("tfidf_matrix"),
         )
-    elif model == "collaborative":
+    elif effective_model == "collaborative":
         recs = recommend_similar_movies(
             resolved_id,
             collab_model["knn"],
@@ -266,6 +407,8 @@ def get_recommendations(
         wanted = {g.lower() for g in selected_genres}
         mask = recs["genres_list"].apply(lambda gs: bool(wanted.intersection(g.lower() for g in gs)))
         recs = recs[mask].reset_index(drop=True)
+    if not recs.empty:
+        recs = _apply_metadata_filters(recs, language=language, min_year=min_year, max_year=max_year).reset_index(drop=True)
 
     recs = recs.head(limit)
     return {
@@ -275,9 +418,14 @@ def get_recommendations(
             request.app.state.poster_cache,
             request.app.state.tmdb_api_key,
         ),
-        "model": model,
-        "weight": weight if model == "hybrid" else None,
+        "model": effective_model,
+        "weight": weight if effective_model == "hybrid" else None,
         "genres": selected_genres,
+        "language": language,
+        "min_year": min_year,
+        "max_year": max_year,
+        "content_only": content_only,
+        "notice": notice,
         "fallback": used_fallback,
         "results": [
             _serialize_movie(
@@ -285,7 +433,7 @@ def get_recommendations(
                 tmdb_links,
                 request.app.state.poster_cache,
                 request.app.state.tmdb_api_key,
-                reason=_build_reason(target_row, r, model, used_fallback=used_fallback),
+                reason=_build_reason(target_row, r, effective_model, used_fallback=used_fallback),
             )
             for r in recs.itertuples(index=False)
         ],
