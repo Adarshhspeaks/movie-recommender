@@ -23,6 +23,8 @@ A full-stack movie recommendation system built on the **MovieLens `ml-latest-sma
 
 ## Evaluation Results
 
+> **Note**: Evaluation is performed **strictly on MovieLens `ml-latest-small` only** (TMDB expansion films have no MovieLens user ratings, so they use content-based recommendations only and no ratings are ever invented).
+
 Evaluated strictly on held-out ratings (per-user 80/20 split, `random_state=42`, **0 overlap**) across **604** users. For each user, top-10 unseen recommendations are generated from their highest-rated training movie and scored against held-out test movies rated `>= 4.0`.
 
 | Model | Precision@10 | Recall@10 | Users Evaluated |
@@ -55,6 +57,15 @@ Evaluated strictly on held-out ratings (per-user 80/20 split, `random_state=42`,
 On first run, the API automatically downloads MovieLens `ml-latest-small` into `data/` and builds both models in `models/` (both gitignored).
 
 To enable TMDB movie posters, set `TMDB_API_KEY` as an environment variable (or place `TMDB_API_KEY = "..."` in `.streamlit/secrets.toml` locally, which is gitignored). The key stays strictly server-side and is never sent to the frontend.
+
+To expand the catalogue beyond MovieLens with Indian films (`hi`, `te`, `ta`, `ml`, `kn`, `bn`, `or`) and recent releases (`2019–2026`), run:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.fetch_tmdb_catalog --max-films 5000
+.\.venv\Scripts\python.exe -m src.bootstrap
+```
+
+The script caches per-movie metadata in `data/tmdb_cache/` (gitignored), skips unreleased films, deduplicates on `tmdbId` when merging with MovieLens, and is safely re-runnable for future releases. The 5,000-film cap keeps total sparse TF-IDF memory well under Render's 512 MiB free tier.
 
 ### 2. Frontend (React + Vite)
 
