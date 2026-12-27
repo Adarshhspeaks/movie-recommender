@@ -9,6 +9,7 @@ Usage:
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
@@ -27,6 +28,28 @@ REGIONAL_LOWER_VOTE_LANGS = ("kn", "bn", "or")
 ENGLISH_START_YEAR = 2019
 INDIAN_START_YEAR = 1950
 DEFAULT_MAX_FILMS = 5000
+
+TMDB_GENRE_MAP = {
+    28: "Action",
+    12: "Adventure",
+    16: "Animation",
+    35: "Comedy",
+    80: "Crime",
+    99: "Documentary",
+    18: "Drama",
+    10751: "Children",
+    14: "Fantasy",
+    36: "History",
+    27: "Horror",
+    10402: "Musical",
+    9648: "Mystery",
+    10749: "Romance",
+    878: "Sci-Fi",
+    10770: "TV Movie",
+    53: "Thriller",
+    10752: "War",
+    37: "Western",
+}
 
 
 def get_min_votes(language: str, year: int, current_year: int | None = None) -> int:
@@ -296,6 +319,89 @@ def fetch_tmdb_catalog(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     catalog_df.to_csv(output_path, index=False)
     print(f"Saved {len(catalog_df)} films ({fetched_new} newly fetched) to {output_path}")
+    return catalog_df
+
+
+def fetch_tmdb_quick_catalog(
+    api_key: str | None = None,
+    output_path: Path = TMDB_CATALOG_PATH,
+    max_films: int = 3000,
+    today_iso: str | None = None,
+    max_workers: int = 8,
+) -> pd.DataFrame:
+    """Fast first-run TMDB /discover/movie fetcher for cloud deploys (e.g. Render).
+
+    Fetches 20 films per HTTP call concurrently across Indian cinema (selected
+    years) and English recent releases (2019-present) so cold startup completes
+    in seconds without committing `data/` files.
+    """
+    key = api_key or get_tmdb_api_key()
+    if not key:
+        return pd.DataFrame()
+
+    cutoff = today_iso or date.today().isoformat()
+    final_year = int(cutoff[:4])
+
+    tasks: list[tuple[str, int, int]] = []
+    # Top Indian cinema years (broad coverage across classics + modern hits)
+    indian_key_years = list(range(final_year, 1999, -1)) + [1998, 1995, 1994, 1991, 1989, 1987, 1983, 1975, 1971, 1960, 1957, 1955]
+    for lang in INDIAN_LANGUAGES:
+        for yr in indian_key_years:
+            pages = 1 if yr < 2010 or lang in REGIONAL_LOWER_VOTE_LANGS else 2
+            tasks.append((lang, yr, pages))
+    # English 2019-present
+    for yr in range(final_year, ENGLISH_START_YEAR - 1, -1):
+        tasks.append(("en", yr, 3))
+
+    def _run(task: tuple[str, int, int]) -> list[dict]:
+        lang, yr, pages = task
+        return discover_year_ids(requests.Session(), key, lang, yr, cutoff, max_pages=pages)
+
+    discovered: dict[int, dict] = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(_run, t) for t in tasks]
+        for fut in as_completed(futures):
+            try:
+                for item in fut.result():
+                    discovered.setdefault(int(item["id"]), item)
+            except Exception:
+                continue
+
+    rows = []
+    for mid, item in discovered.items():
+        rel = str(item.get("release_date") or "").strip()
+        title = str(item.get("title") or item.get("original_title") or "").strip()
+        if not rel or rel > cutoff or not title:
+            continue
+        yr = int(rel[:4]) if len(rel) >= 4 and rel[:4].isdigit() else None
+        genres = [TMDB_GENRE_MAP[g] for g in (item.get("genre_ids") or []) if g in TMDB_GENRE_MAP]
+        rows.append(
+            {
+                "tmdbId": int(mid),
+                "title": title,
+                "year": yr,
+                "release_date": rel,
+                "language": str(item.get("original_language") or "").strip().lower(),
+                "genres": "|".join(genres),
+                "keywords": "",
+                "cast": "",
+                "director": "",
+                "overview": str(item.get("overview") or "").strip().replace("\n", " "),
+                "poster_path": item.get("poster_path") or "",
+                "backdrop_path": item.get("backdrop_path") or "",
+                "vote_count": int(item.get("vote_count") or 0),
+                "vote_average": float(item.get("vote_average") or 0.0),
+                "popularity": float(item.get("popularity") or 0.0),
+            }
+        )
+
+    catalog_df = pd.DataFrame(rows)
+    if not catalog_df.empty:
+        catalog_df = cap_catalog_df(catalog_df, max_films=max_films)
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        catalog_df.to_csv(output_path, index=False)
+        print(f"Quick-fetched {len(catalog_df)} TMDB films to {output_path}")
     return catalog_df
 
 
