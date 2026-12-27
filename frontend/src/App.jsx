@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { fetchFeatured } from "./api.js";
+import { fetchFeatured, fetchIndianCinema, fetchNewReleases } from "./api.js";
 import MovieDetailView from "./components/MovieDetailView.jsx";
 import Navbar from "./components/Navbar.jsx";
 import SearchBar from "./components/SearchBar.jsx";
@@ -9,8 +9,40 @@ function pickImage(movie) {
   return movie?.backdrop_url || movie?.poster_url || null;
 }
 
+function ShelfCard({ movie, onSelect }) {
+  const [failed, setFailed] = useState(false);
+  const showPoster = movie.poster_url && !failed;
+  return (
+    <button type="button" className="rec-card shelf-card" onClick={() => onSelect(movie)}>
+      <div className="rec-poster-wrap">
+        {showPoster ? (
+          <img
+            src={movie.poster_url}
+            alt={`${movie.clean_title} poster`}
+            loading="lazy"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <div className="rec-poster-fallback" aria-hidden="true">
+            {movie.clean_title.slice(0, 1).toUpperCase()}
+          </div>
+        )}
+      </div>
+      <div className="rec-body">
+        <p className="rec-title">{movie.clean_title}</p>
+        <p className="rec-meta">
+          {movie.year || "—"}
+          {movie.language ? ` · ${movie.language.toUpperCase()}` : ""}
+        </p>
+      </div>
+    </button>
+  );
+}
+
 export default function App() {
   const [featured, setFeatured] = useState([]);
+  const [indianFilms, setIndianFilms] = useState([]);
+  const [newReleases, setNewReleases] = useState([]);
   const [activeAccordion, setActiveAccordion] = useState(0);
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [querySeed, setQuerySeed] = useState("");
@@ -27,6 +59,20 @@ export default function App() {
       })
       .catch(() => {
         if (active) setFeatured([]);
+      });
+    fetchIndianCinema(8)
+      .then((items) => {
+        if (active) setIndianFilms(items);
+      })
+      .catch(() => {
+        if (active) setIndianFilms([]);
+      });
+    fetchNewReleases(8)
+      .then((items) => {
+        if (active) setNewReleases(items);
+      })
+      .catch(() => {
+        if (active) setNewReleases([]);
       });
     return () => {
       active = false;
@@ -284,6 +330,36 @@ export default function App() {
                 Explore all films <span aria-hidden="true">→</span>
               </button>
             </section>
+
+            {/* BAND 5: Black — INDIAN CINEMA */}
+            {indianFilms.length > 0 && (
+              <section className="shelf-band shelf-dark">
+                <div className="edge-row shelf-header">
+                  <h2 className="display-wide">Indian</h2>
+                  <span className="display-wide">Cinema</span>
+                </div>
+                <div className="rec-grid">
+                  {indianFilms.map((movie) => (
+                    <ShelfCard key={movie.movieId} movie={movie} onSelect={handleSelectMovie} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* BAND 6: Cream — NEW RELEASES (2019-Present) */}
+            {newReleases.length > 0 && (
+              <section className="shelf-band shelf-cream">
+                <div className="edge-row shelf-header">
+                  <h2 className="display-wide">New</h2>
+                  <span className="display-wide">Releases</span>
+                </div>
+                <div className="rec-grid">
+                  {newReleases.map((movie) => (
+                    <ShelfCard key={movie.movieId} movie={movie} onSelect={handleSelectMovie} />
+                  ))}
+                </div>
+              </section>
+            )}
           </motion.main>
         )}
       </AnimatePresence>

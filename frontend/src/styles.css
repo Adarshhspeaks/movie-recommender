@@ -897,6 +897,76 @@ a {
 }
 
 /* =========================================================
+   CONTENT-ONLY DISABLED STATE, LANGUAGE/YEAR FILTERS & SHELVES
+   ========================================================= */
+.mono-seg-btn.disabled,
+.mono-seg-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.detail-meta-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.mono-select,
+.mono-year-input {
+  background: transparent;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.45rem 0.65rem;
+}
+
+.year-range-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mono-year-input {
+  width: 78px;
+}
+
+.shelf-band {
+  padding: 4.5rem 1.75rem 5rem;
+  scroll-margin-top: var(--nav-h);
+}
+
+.shelf-dark {
+  background: var(--black);
+  color: var(--white);
+}
+
+.shelf-dark .rec-meta {
+  color: var(--muted-dark);
+}
+
+.shelf-cream {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.shelf-header {
+  font-size: clamp(1.6rem, 4vw, 3.6rem);
+  margin-bottom: 2.25rem;
+}
+
+@media (max-width: 560px) {
+  .shelf-band {
+    padding: 3.25rem 1rem 3.5rem;
+  }
+
+  .detail-meta-filters {
+    width: 100%;
+  }
+}
+
+/* =========================================================
    DETAIL VIEW — FULL-WIDTH BACKDROP + RECOMMENDATIONS GRID
    ========================================================= */
 .detail-shell {

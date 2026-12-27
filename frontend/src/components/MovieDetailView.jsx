@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { fetchGenres, fetchRecommendations } from "../api.js";
+import { fetchGenres, fetchLanguages, fetchRecommendations } from "../api.js";
 
 const MODEL_OPTIONS = [
   { id: "content", label: "Content" },
@@ -49,6 +49,7 @@ function RecCard({ movie, index, onSelect }) {
         <p className="rec-title">{movie.clean_title}</p>
         <p className="rec-meta">
           {movie.year || "—"}
+          {movie.language ? ` · ${movie.language.toUpperCase()}` : ""}
           {movie.genres?.length ? ` · ${movie.genres.slice(0, 2).join(", ")}` : ""}
         </p>
       </div>
@@ -57,25 +58,36 @@ function RecCard({ movie, index, onSelect }) {
 }
 
 export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
-  const [model, setModel] = useState("hybrid");
+  const isContentOnlyInit = movie?.has_ratings === false;
+  const [model, setModel] = useState(isContentOnlyInit ? "content" : "hybrid");
   const [weight, setWeight] = useState(0.3);
   const [genres, setGenres] = useState([]);
+  const [languages, setLanguages] = useState([]);
   const [selectedGenres, setSelectedGenres] = useState([]);
+  const [selectedLanguage, setSelectedLanguage] = useState("");
+  const [minYear, setMinYear] = useState("");
+  const [maxYear, setMaxYear] = useState("");
   const [results, setResults] = useState([]);
   const [movieMeta, setMovieMeta] = useState(movie);
+  const [contentOnly, setContentOnly] = useState(isContentOnlyInit);
+  const [notice, setNotice] = useState(null);
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    const unrated = movie?.has_ratings === false;
     setMovieMeta(movie);
+    setContentOnly(unrated);
+    if (unrated) setModel("content");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [movie]);
 
   useEffect(() => {
-    fetchGenres()
-      .then(setGenres)
-      .catch(() => setGenres([]));
+    fetchGenres().then(setGenres).catch(() => setGenres([]));
+    fetchLanguages()
+      .then((data) => setLanguages(data.languages || []))
+      .catch(() => setLanguages([]));
   }, []);
 
   const load = useCallback(async () => {
@@ -85,14 +97,22 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
     try {
       const data = await fetchRecommendations({
         movieId: movie.movieId,
-        model,
+        model: contentOnly ? "content" : model,
         weight,
         genres: selectedGenres,
+        language: selectedLanguage || undefined,
+        minYear: minYear ? Number(minYear) : undefined,
+        maxYear: maxYear ? Number(maxYear) : undefined,
         limit: 12,
       });
       if (data.movie) setMovieMeta(data.movie);
       setResults(data.results || []);
       setFallbackUsed(Boolean(data.fallback));
+      setContentOnly(Boolean(data.content_only));
+      setNotice(data.notice || null);
+      if (data.content_only && model !== "content") {
+        setModel("content");
+      }
     } catch (err) {
       setResults([]);
       setFallbackUsed(false);
@@ -100,7 +120,7 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
     } finally {
       setLoading(false);
     }
-  }, [movie?.movieId, model, weight, selectedGenres]);
+  }, [movie?.movieId, model, weight, selectedGenres, selectedLanguage, minYear, maxYear, contentOnly]);
 
   useEffect(() => {
     load();
@@ -112,6 +132,14 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
     );
   }
 
+  function clearAllFilters() {
+    setSelectedGenres([]);
+    setSelectedLanguage("");
+    setMinYear("");
+    setMaxYear("");
+  }
+
+  const hasFilters = Boolean(selectedGenres.length || selectedLanguage || minYear || maxYear);
   const backdropSrc = movieMeta?.backdrop_url || movieMeta?.poster_url || null;
 
   return (
@@ -143,6 +171,7 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
           <div className="detail-hero-text">
             <p className="detail-kicker">
               {movieMeta?.year || "—"}
+              {movieMeta?.language ? ` · ${movieMeta.language.toUpperCase()}` : ""}
               {movieMeta?.genres?.length ? ` · ${movieMeta.genres.join(" / ")}` : ""}
             </p>
             <h1 className="display-wide detail-title">{movieMeta?.clean_title}</h1>
@@ -156,27 +185,39 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
           <div className="detail-control-block">
             <span className="detail-label">Model</span>
             <div className="mono-segmented" role="group" aria-label="Recommendation model">
-              {MODEL_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`mono-seg-btn ${model === opt.id ? "active" : ""}`}
-                  onClick={() => setModel(opt.id)}
-                >
-                  {model === opt.id && (
-                    <motion.span
-                      layoutId="active-model-pill"
-                      className="mono-seg-pill"
-                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    />
-                  )}
-                  <span className="mono-seg-label">{opt.label}</span>
-                </button>
-              ))}
+              {MODEL_OPTIONS.map((opt) => {
+                const disabled = contentOnly && opt.id !== "content";
+                const isActive = model === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={disabled}
+                    title={
+                      disabled
+                        ? "Content-based only — this film has no MovieLens ratings yet."
+                        : undefined
+                    }
+                    className={`mono-seg-btn ${isActive ? "active" : ""} ${disabled ? "disabled" : ""}`}
+                    onClick={() => {
+                      if (!disabled) setModel(opt.id);
+                    }}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="active-model-pill"
+                        className="mono-seg-pill"
+                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      />
+                    )}
+                    <span className="mono-seg-label">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {model === "hybrid" && (
+          {!contentOnly && model === "hybrid" && (
             <div className="detail-control-block detail-slider-block">
               <div className="detail-slider-head">
                 <label className="detail-label" htmlFor="detail-weight">
@@ -198,7 +239,67 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
               />
             </div>
           )}
+
+          {/* Language & Release Year Filters */}
+          <div className="detail-meta-filters">
+            {languages.length > 0 && (
+              <div className="detail-control-block">
+                <label className="detail-label" htmlFor="filter-language">
+                  Language
+                </label>
+                <select
+                  id="filter-language"
+                  className="mono-select"
+                  value={selectedLanguage}
+                  onChange={(e) => setSelectedLanguage(e.target.value)}
+                >
+                  <option value="">All languages</option>
+                  {languages.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="detail-control-block">
+              <label className="detail-label" htmlFor="filter-year-from">
+                Year
+              </label>
+              <div className="year-range-inputs">
+                <input
+                  id="filter-year-from"
+                  type="number"
+                  className="mono-year-input"
+                  placeholder="From"
+                  min="1900"
+                  max="2026"
+                  value={minYear}
+                  onChange={(e) => setMinYear(e.target.value)}
+                />
+                <span aria-hidden="true">–</span>
+                <input
+                  aria-label="To year"
+                  type="number"
+                  className="mono-year-input"
+                  placeholder="To"
+                  min="1900"
+                  max="2026"
+                  value={maxYear}
+                  onChange={(e) => setMaxYear(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
         </div>
+
+        {(contentOnly || notice) && (
+          <p className="detail-notice" style={{ marginTop: "1.25rem" }}>
+            {notice ||
+              "Content-based only — this film has no MovieLens ratings yet. Collaborative and Hybrid are disabled."}
+          </p>
+        )}
 
         {genres.length > 0 && (
           <div className="detail-genres">
@@ -215,13 +316,13 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
                 </button>
               );
             })}
-            {selectedGenres.length > 0 && (
+            {hasFilters && (
               <button
                 type="button"
                 className="mono-clear-link"
-                onClick={() => setSelectedGenres([])}
+                onClick={clearAllFilters}
               >
-                Clear
+                Clear filters
               </button>
             )}
           </div>
@@ -266,14 +367,14 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
         {!error && !loading && results.length === 0 && (
           <div className="detail-state">
             <h3 className="display-wide">No Matches</h3>
-            <p>Try removing a genre filter or switching the recommendation model.</p>
-            {selectedGenres.length > 0 && (
+            <p>Try clearing a genre, language, or year filter, or switch models.</p>
+            {hasFilters && (
               <button
                 type="button"
                 className="mono-btn"
-                onClick={() => setSelectedGenres([])}
+                onClick={clearAllFilters}
               >
-                Clear Genre Filters
+                Clear Filters
               </button>
             )}
           </div>
