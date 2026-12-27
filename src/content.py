@@ -1,5 +1,6 @@
 import difflib
 import pickle
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -141,6 +142,13 @@ def recommend_similar(
     return results.reset_index(drop=True)
 
 
+def _normalize_search_text(text: str) -> str:
+    """Fold Unicode diacritics (e.g. Bāhubali -> bahubali) and doubled 'aa' transliteration."""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    ascii_text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return ascii_text.strip().lower().replace("aa", "a")
+
+
 def search_titles(
     query: str,
     movies: pd.DataFrame,
@@ -148,13 +156,13 @@ def search_titles(
     cutoff: float = 0.6,
 ) -> list[str]:
     """Return closest movie title suggestions using exact, substring, and fuzzy matching."""
-    q = str(query).strip().lower()
+    q = _normalize_search_text(query)
     if not q:
         return []
     col = "clean_title" if "clean_title" in movies.columns else "title"
     seen: dict[str, str] = {}
     for val in movies[col].dropna().astype(str):
-        key = val.strip().lower()
+        key = _normalize_search_text(val)
         seen.setdefault(key, val.strip())
 
     results: list[str] = []
