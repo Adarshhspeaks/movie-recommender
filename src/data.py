@@ -1,8 +1,23 @@
 import re
+from pathlib import Path
 
 import pandas as pd
 
-from src.config import RAW_DIR
+from src.config import DATA_DIR, RAW_DIR
+
+TMDB_CATALOG_PATH = DATA_DIR / "tmdb_catalog.csv"
+TMDB_EXTRA_COLS = (
+    "language",
+    "overview",
+    "cast",
+    "director",
+    "keywords",
+    "poster_path",
+    "backdrop_path",
+    "release_date",
+    "vote_average",
+    "vote_count",
+)
 
 YEAR_PATTERN = re.compile(r"\((\d{4})\)\s*$")
 
@@ -87,3 +102,87 @@ def prepare_movies(
     df["genres_list"] = df["genres"].apply(split_genres)
     df = merge_tags(df, tags)
     return df.reset_index(drop=True)
+
+
+def merge_tmdb_catalog(
+    movies: pd.DataFrame,
+    tmdb_df: pd.DataFrame,
+    links: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Merge TMDB catalog into MovieLens movies without duplicates (matching on tmdbId).
+
+    Existing MovieLens rows keep their movieId and `has_ratings=True` and are enriched
+    with TMDB metadata. New TMDB-only films receive `movieId = 1_000_000 + tmdbId`
+    and `has_ratings=False` (never inventing ratings).
+    """
+    base = movies.copy()
+    if links is None:
+        links_path = RAW_DIR / "links.csv"
+        links = pd.read_csv(links_path) if links_path.exists() else pd.DataFrame(columns=["movieId", "tmdbId"])
+
+    if "tmdbId" not in base.columns:
+        link_map = links[["movieId", "tmdbId"]].dropna(subset=["tmdbId"]).copy()
+        link_map["tmdbId"] = link_map["tmdbId"].astype(int)
+        base = base.merge(link_map, on="movieId", how="left")
+    base["tmdbId"] = base["tmdbId"].astype("Int64")
+    base["has_ratings"] = True
+
+    for col in TMDB_EXTRA_COLS:
+        if col not in base.columns:
+            base[col] = "" if col not in ("vote_average", "vote_count") else 0.0
+
+    if tmdb_df is None or tmdb_df.empty:
+        return base.reset_index(drop=True)
+
+    tmdb_clean = tmdb_df.dropna(subset=["tmdbId"]).drop_duplicates(subset=["tmdbId"]).copy()
+    tmdb_clean["tmdbId"] = tmdb_clean["tmdbId"].astype(int)
+    tmdb_lookup = tmdb_clean.set_index("tmdbId")
+
+    existing_tmdb_ids = set(base["tmdbId"].dropna().astype(int).tolist())
+
+    # Enrich overlapping MovieLens films in place
+    for col in TMDB_EXTRA_COLS:
+        if col not in tmdb_lookup.columns:
+            continue
+        mapped = base["tmdbId"].map(tmdb_lookup[col])
+        has_val = mapped.notna() & (mapped.astype(str).str.strip() != "")
+        base.loc[has_val, col] = mapped[has_val]
+
+    # Build new rows strictly for TMDB films not already in MovieLens
+    new_tmdb = tmdb_clean[~tmdb_clean["tmdbId"].isin(existing_tmdb_ids)].copy()
+    if new_tmdb.empty:
+        return base.reset_index(drop=True)
+
+    new_rows = pd.DataFrame(
+        {
+            "movieId": 1_000_000 + new_tmdb["tmdbId"].astype(int),
+            "title": new_tmdb.apply(
+                lambda r: f"{r['title']} ({int(r['year'])})" if pd.notna(r.get("year")) else str(r["title"]),
+                axis=1,
+            ),
+            "genres": new_tmdb["genres"].fillna(""),
+            "year": new_tmdb["year"].astype("Int64"),
+            "clean_title": new_tmdb["title"].astype(str).str.strip(),
+            "genres_list": new_tmdb["genres"].fillna("").apply(split_genres),
+            "tags": "",
+            "tmdbId": new_tmdb["tmdbId"].astype("Int64"),
+            "has_ratings": False,
+        }
+    )
+    for col in TMDB_EXTRA_COLS:
+        if col in new_tmdb.columns:
+            new_rows[col] = new_tmdb[col].fillna("" if col not in ("vote_average", "vote_count") else 0.0)
+        else:
+            new_rows[col] = "" if col not in ("vote_average", "vote_count") else 0.0
+
+    combined = pd.concat([base, new_rows], ignore_index=True)
+    return combined.reset_index(drop=True)
+
+
+def prepare_catalog(tmdb_path: Path = TMDB_CATALOG_PATH) -> pd.DataFrame:
+    """Prepare the unified catalog (MovieLens + optional cached TMDB expansion)."""
+    movies = prepare_movies()
+    if Path(tmdb_path).exists():
+        tmdb_df = pd.read_csv(tmdb_path)
+        return merge_tmdb_catalog(movies, tmdb_df)
+    return merge_tmdb_catalog(movies, pd.DataFrame())

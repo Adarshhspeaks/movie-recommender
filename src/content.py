@@ -23,12 +23,25 @@ class MovieNotFoundError(ValueError):
 
 
 def build_text_features(movies: pd.DataFrame) -> pd.Series:
-    """Combine movie genres and tags into a single lowercase text feature."""
+    """Combine genres, tags, and TMDB metadata into a single lowercase text feature."""
     genres_text = movies["genres_list"].apply(
         lambda gs: " ".join(g.lower().replace("-", "") for g in gs)
     )
-    tags_text = movies["tags"].fillna("").astype(str).str.strip().str.lower()
-    return (genres_text + " " + tags_text).str.strip()
+    parts = [genres_text]
+    for col in ("tags", "keywords", "director", "cast", "overview", "language"):
+        if col in movies.columns:
+            parts.append(
+                movies[col]
+                .fillna("")
+                .astype(str)
+                .str.replace(",", " ", regex=False)
+                .str.strip()
+                .str.lower()
+            )
+    combined = parts[0]
+    for part in parts[1:]:
+        combined = combined + " " + part
+    return combined.str.strip()
 
 
 def fit_tfidf(texts: pd.Series):

@@ -3,7 +3,7 @@ from pathlib import Path
 from src.collaborative import build_collaborative_model, save_collaborative_model
 from src.config import MODEL_DIR, RAW_DIR
 from src.content import build_content_model, save_content_model
-from src.data import load_ratings, prepare_movies
+from src.data import load_ratings, prepare_catalog, prepare_movies
 from src.download_data import download_data
 
 CONTENT_MODEL_PATH = MODEL_DIR / "content_model.pkl"
@@ -24,14 +24,15 @@ def ensure_data_and_models(
     if not need_content and not need_collab:
         return
 
-    movies = prepare_movies()
+    movies_ml = prepare_movies()
+    catalog = prepare_catalog()
     if need_content:
-        content_model = build_content_model(movies)
+        content_model = build_content_model(catalog)
         save_content_model(content_model, path=content_path)
 
     if need_collab:
         ratings = load_ratings()
-        collab_model = build_collaborative_model(ratings, movies)
+        collab_model = build_collaborative_model(ratings, movies_ml)
         save_collaborative_model(collab_model, path=collab_path)
 
 

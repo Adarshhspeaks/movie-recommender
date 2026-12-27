@@ -177,3 +177,71 @@ def test_save_and_load_content_model(sample_movies, tmp_path):
         title_index=loaded["title_index"],
     )
     assert recs.iloc[0]["clean_title"] == "The Matrix Reloaded"
+
+
+def test_merge_tmdb_catalog_deduplicates_and_marks_unrated():
+    from src.data import merge_tmdb_catalog
+
+    ml_movies = pd.DataFrame(
+        [
+            {
+                "movieId": 2571,
+                "title": "Matrix, The (1999)",
+                "clean_title": "The Matrix",
+                "year": 1999,
+                "genres": "Action|Sci-Fi",
+                "genres_list": ["Action", "Sci-Fi"],
+                "tags": "cyberpunk",
+            }
+        ]
+    )
+    links = pd.DataFrame([{"movieId": 2571, "tmdbId": 603}])
+    tmdb = pd.DataFrame(
+        [
+            {
+                "tmdbId": 603,
+                "title": "The Matrix",
+                "year": 1999,
+                "genres": "Action|Science Fiction",
+                "keywords": "simulated reality",
+                "cast": "Keanu Reeves",
+                "director": "Lana Wachowski",
+                "overview": "A hacker discovers reality is a simulation.",
+                "language": "en",
+                "poster_path": "/m.jpg",
+                "backdrop_path": "/mb.jpg",
+                "release_date": "1999-03-31",
+                "vote_average": 8.2,
+                "vote_count": 25000,
+            },
+            {
+                "tmdbId": 20453,
+                "title": "3 Idiots",
+                "year": 2009,
+                "genres": "Drama|Comedy",
+                "keywords": "college friendship",
+                "cast": "Aamir Khan",
+                "director": "Rajkumar Hirani",
+                "overview": "Two friends search for their lost companion.",
+                "language": "hi",
+                "poster_path": "/3i.jpg",
+                "backdrop_path": "/3ib.jpg",
+                "release_date": "2009-12-23",
+                "vote_average": 8.0,
+                "vote_count": 2400,
+            },
+        ]
+    )
+    merged = merge_tmdb_catalog(ml_movies, tmdb, links=links)
+    assert len(merged) == 2
+    matrix_row = merged.loc[merged["tmdbId"] == 603].iloc[0]
+    assert matrix_row["movieId"] == 2571
+    assert bool(matrix_row["has_ratings"]) is True
+    assert matrix_row["director"] == "Lana Wachowski"
+
+    idiots_row = merged.loc[merged["tmdbId"] == 20453].iloc[0]
+    assert bool(idiots_row["has_ratings"]) is False
+    assert idiots_row["language"] == "hi"
+    feats = build_text_features(merged)
+    assert "aamir khan" in feats.iloc[1]
+    assert "rajkumar hirani" in feats.iloc[1]
