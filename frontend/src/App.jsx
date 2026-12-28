@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { fetchFeatured, fetchIndianCinema, fetchNewReleases } from "./api.js";
+import { getBackdropProps, getCardPosterProps } from "./images.js";
 import MovieDetailView from "./components/MovieDetailView.jsx";
 import Navbar from "./components/Navbar.jsx";
 import SearchBar from "./components/SearchBar.jsx";
 
-function pickImage(movie) {
-  return movie?.backdrop_url || movie?.poster_url || null;
-}
-
 function ShelfCard({ movie, onSelect }) {
   const [failed, setFailed] = useState(false);
-  const showPoster = movie.poster_url && !failed;
+  const posterProps = getCardPosterProps(movie);
+  const showPoster = posterProps && !failed;
   return (
     <button type="button" className="rec-card shelf-card" onClick={() => onSelect(movie)}>
       <div className="rec-poster-wrap">
         {showPoster ? (
           <img
-            src={movie.poster_url}
+            src={posterProps.src}
+            srcSet={posterProps.srcSet}
             alt={`${movie.clean_title} poster`}
             loading="lazy"
             decoding="async"
@@ -136,9 +135,9 @@ export default function App() {
             {/* BAND 1: Pitch-black Hero with full-bleed expanding cinema still */}
             <section className="hero-band">
               <div className="hero-media-wrap">
-                {pickImage(heroMovie) && (
+                {getBackdropProps(heroMovie) && (
                   <motion.img
-                    src={pickImage(heroMovie)}
+                    {...getBackdropProps(heroMovie)}
                     alt=""
                     className="hero-media-img"
                     fetchPriority="high"
@@ -224,10 +223,10 @@ export default function App() {
                       onClick={() => handleSelectMovie(spotlightMovie)}
                     >
                       <div className="spotlight-frame">
-                        {pickImage(spotlightMovie) ? (
+                        {getBackdropProps(spotlightMovie) ? (
                           <motion.img
                             layoutId={`movie-media-${spotlightMovie.movieId}`}
-                            src={pickImage(spotlightMovie)}
+                            {...getBackdropProps(spotlightMovie)}
                             alt={`${spotlightMovie.clean_title} still`}
                             loading="lazy"
                             decoding="async"
@@ -250,9 +249,9 @@ export default function App() {
             {/* BAND 3: Black Statement — FILMS THAT LEAVE A TRACE. */}
             <section className="statement-band">
               <div className="statement-still">
-                {pickImage(statementMovie) ? (
+                {getBackdropProps(statementMovie) ? (
                   <motion.img
-                    src={pickImage(statementMovie)}
+                    {...getBackdropProps(statementMovie)}
                     alt={statementMovie ? `${statementMovie.clean_title} still` : ""}
                     loading="lazy"
                     decoding="async"
@@ -298,10 +297,10 @@ export default function App() {
                             }
                           }}
                         >
-                          {pickImage(movie) && (
+                          {getBackdropProps(movie) && (
                             <motion.img
                               layoutId={`movie-media-${movie.movieId}`}
-                              src={pickImage(movie)}
+                              {...getBackdropProps(movie)}
                               alt={`${movie.clean_title} still`}
                               loading="lazy"
                               decoding="async"
@@ -373,9 +372,9 @@ export default function App() {
 
       {/* BAND 5: Black Footer */}
       <footer className="qh-footer">
-        {pickImage(footerMovie) && (
+        {getBackdropProps(footerMovie) && (
           <img
-            src={pickImage(footerMovie)}
+            {...getBackdropProps(footerMovie)}
             alt=""
             className="qh-footer-bg"
             loading="lazy"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { fetchGenres, fetchLanguages, fetchRecommendations } from "../api.js";
+import { getBackdropProps, getCardPosterProps } from "../images.js";
 
 const MODEL_OPTIONS = [
   { id: "content", label: "Content" },
@@ -10,7 +11,8 @@ const MODEL_OPTIONS = [
 
 function RecCard({ movie, index, onSelect }) {
   const [failed, setFailed] = useState(false);
-  const showPoster = movie.poster_url && !failed;
+  const posterProps = getCardPosterProps(movie);
+  const showPoster = posterProps && !failed;
   const matchPct =
     typeof movie.score === "number" ? Math.round(Math.min(Math.max(movie.score, 0), 1) * 100) : null;
 
@@ -26,7 +28,8 @@ function RecCard({ movie, index, onSelect }) {
       <div className="rec-poster-wrap">
         {showPoster ? (
           <img
-            src={movie.poster_url}
+            src={posterProps.src}
+            srcSet={posterProps.srcSet}
             alt={`${movie.clean_title} poster`}
             loading="lazy"
             decoding="async"
@@ -141,7 +144,7 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
   }
 
   const hasFilters = Boolean(selectedGenres.length || selectedLanguage || minYear || maxYear);
-  const backdropSrc = movieMeta?.backdrop_url || movieMeta?.poster_url || null;
+  const backdropProps = getBackdropProps(movieMeta);
 
   return (
     <motion.div
@@ -153,10 +156,10 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
     >
       {/* Full-width HD TMDB Backdrop Hero */}
       <section className="detail-hero">
-        {backdropSrc && (
+        {backdropProps && (
           <motion.img
             layoutId={`movie-media-${movie.movieId}`}
-            src={backdropSrc}
+            {...backdropProps}
             alt=""
             className="detail-backdrop-img"
             fetchPriority="high"

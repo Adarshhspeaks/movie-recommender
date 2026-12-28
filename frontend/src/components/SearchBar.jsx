@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { searchMovies } from "../api.js";
+import { getSearchThumbUrl } from "../images.js";
 
 function PosterThumb({ movie }) {
   const [failed, setFailed] = useState(false);
-  const showImage = movie.poster_url && !failed;
+  const thumbUrl = getSearchThumbUrl(movie);
+  const showImage = thumbUrl && !failed;
   return (
     <div className="suggestion-thumb">
       {showImage ? (
         <img
-          src={movie.poster_url}
+          src={thumbUrl}
           alt=""
           loading="lazy"
           decoding="async"
