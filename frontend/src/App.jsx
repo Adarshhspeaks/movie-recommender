@@ -140,6 +140,7 @@ export default function App() {
                     {...getBackdropProps(heroMovie)}
                     alt=""
                     className="hero-media-img"
+                    loading="eager"
                     fetchPriority="high"
                     decoding="async"
                     initial={{ scale: 1.08, opacity: 0.45 }}

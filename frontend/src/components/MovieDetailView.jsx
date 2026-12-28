@@ -162,6 +162,7 @@ export default function MovieDetailView({ movie, onBack, onSelectMovie }) {
             {...backdropProps}
             alt=""
             className="detail-backdrop-img"
+            loading="eager"
             fetchPriority="high"
             decoding="async"
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
