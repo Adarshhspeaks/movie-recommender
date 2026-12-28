@@ -313,8 +313,10 @@ def _serialize_movie(
     if poster_path or backdrop_path:
         poster_url = f"{TMDB_POSTER_BASE}{poster_path}" if poster_path else None
         backdrop_url = f"{TMDB_BACKDROP_BASE}{backdrop_path}" if backdrop_path else None
-    elif poster_cache and tmdb_api_key:
+    elif poster_cache and tmdb_id:
         images = poster_cache.get_images(tmdb_id, tmdb_api_key)
+        poster_path = images.get("poster_path") or ""
+        backdrop_path = images.get("backdrop_path") or ""
         poster_url = images["poster_url"]
         backdrop_url = images["backdrop_url"]
     else:
@@ -334,6 +336,8 @@ def _serialize_movie(
         "language": language,
         "has_ratings": has_ratings,
         "tmdbId": tmdb_id,
+        "poster_path": poster_path or None,
+        "backdrop_path": backdrop_path or None,
         "poster_url": poster_url,
         "backdrop_url": backdrop_url,
         "score": round(float(score), 4) if score is not None and pd.notna(score) else None,
