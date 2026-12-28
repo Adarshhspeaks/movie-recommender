@@ -1261,6 +1261,23 @@ a {
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.poster-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.poster-img {
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.poster-img.loaded {
+  opacity: 1;
+}
+
 .rec-card:hover .rec-poster-wrap,
 .rec-card:focus-visible .rec-poster-wrap {
   transform: translateY(-6px);

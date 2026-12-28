@@ -8,20 +8,26 @@ import SearchBar from "./components/SearchBar.jsx";
 
 function ShelfCard({ movie, onSelect }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const posterProps = getCardPosterProps(movie);
   const showPoster = posterProps && !failed;
   return (
     <button type="button" className="rec-card shelf-card" onClick={() => onSelect(movie)}>
       <div className="rec-poster-wrap">
         {showPoster ? (
-          <img
-            src={posterProps.src}
-            srcSet={posterProps.srcSet}
-            alt={`${movie.clean_title} poster`}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailed(true)}
-          />
+          <>
+            {!loaded && <div className="poster-skeleton shimmer-dark" aria-hidden="true" />}
+            <img
+              src={posterProps.src}
+              srcSet={posterProps.srcSet}
+              alt={`${movie.clean_title} poster`}
+              className={`poster-img ${loaded ? "loaded" : ""}`}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(true)}
+            />
+          </>
         ) : (
           <div className="rec-poster-fallback" aria-hidden="true">
             {movie.clean_title.slice(0, 1).toUpperCase()}

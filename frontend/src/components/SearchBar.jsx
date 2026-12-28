@@ -5,6 +5,7 @@ import { getSearchThumbUrl } from "../images.js";
 
 function PosterThumb({ movie }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const thumbUrl = getSearchThumbUrl(movie);
   const showImage = thumbUrl && !failed;
   return (
@@ -13,8 +14,10 @@ function PosterThumb({ movie }) {
         <img
           src={thumbUrl}
           alt=""
+          className={`poster-img ${loaded ? "loaded" : ""}`}
           loading="lazy"
           decoding="async"
+          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
         />
       ) : (
