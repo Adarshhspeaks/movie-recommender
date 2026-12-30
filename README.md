@@ -1,5 +1,7 @@
 # Movie Recommender
 
+[![CI](https://github.com/Adarshhspeaks/movie-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/Adarshhspeaks/movie-recommender/actions/workflows/ci.yml)
+
 A full-stack movie recommendation system built on the **MovieLens `ml-latest-small`** dataset, featuring content-based (TF-IDF + cosine similarity), collaborative (sparse item-KNN), and tunable hybrid models served by **FastAPI** and a **React (Vite)** frontend.
 
 ## Live Demo
